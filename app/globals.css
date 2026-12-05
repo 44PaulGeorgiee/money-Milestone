@@ -1543,6 +1543,223 @@ button {
   .stage-state {
     font-size: 7px;
   }
+}
+
+.dashboard-heading {
+  margin-bottom: 16px;
+}
+
+.dashboard-kpi-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.dashboard-kpi-card {
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid #e6e9e0;
+  border-radius: 17px;
+  background: #fffefa;
+  box-shadow: 0 5px 16px #1d282208;
+}
+
+.dashboard-kpi-card h2 {
+  margin: 0;
+  color: #23332a;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -.35px;
+}
+
+.dashboard-kpi-label {
+  margin: 0 0 12px;
+  color: #858e85;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 1.45px;
+}
+
+.active-stage-kpi {
+  border-top: 3px solid #789355;
+}
+
+.kpi-stage-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.kpi-stage-letter {
+  width: 43px;
+  height: 43px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  color: #eff5da;
+  background: #234a38;
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.kpi-stage-heading p {
+  margin: 5px 0 0;
+  color: #788078;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.kpi-detail-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #edf0e9;
+}
+
+.kpi-detail-row + .kpi-detail-row {
+  margin-top: 10px;
+}
+
+.kpi-detail-row span,
+.cashflow-kpi-grid span,
+.runway-kpi-progress-label span {
+  color: #788078;
+  font-size: 10px;
+}
+
+.kpi-detail-row strong {
+  color: #28382f;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.cashflow-kpi-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cashflow-kpi-heading .dashboard-kpi-label {
+  margin-bottom: 7px;
+}
+
+.cashflow-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.cashflow-kpi-grid > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 9px;
+  border: 1px solid #edf0e9;
+  border-radius: 11px;
+  background: #fafbf8;
+}
+
+.cashflow-kpi-grid strong {
+  overflow-wrap: anywhere;
+  color: #28382f;
+  font-size: clamp(11px, 3.2vw, 15px);
+  font-weight: 750;
+  letter-spacing: -.25px;
+}
+
+.runway-kpi {
+  border-top: 3px solid #aebd72;
+}
+
+.runway-kpi h2 {
+  margin-bottom: 14px;
+}
+
+.runway-kpi-progress-label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+
+.runway-kpi-progress-label strong {
+  color: #334b3a;
+  font-size: 11px;
+}
+
+.runway-kpi-progress.progress-track {
+  height: 8px;
+  background: #e9eee1;
+}
+
+.runway-kpi-progress .progress-fill {
+  background: linear-gradient(90deg, #718b4e, #aabd65);
+}
+
+.runway-kpi-remaining,
+.runway-kpi-months {
+  padding-top: 12px;
+}
+
+.runway-kpi-assumptions {
+  margin: 12px 0 0;
+  color: #899188;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.runway-kpi-completed {
+  margin: 0;
+  color: #4c6946;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+html.dark .dashboard-kpi-card {
+  border-color: #334155;
+  color: #e2e8f0;
+  background: #0f172a;
+  box-shadow: 0 5px 16px #0003;
+}
+
+html.dark .dashboard-kpi-card h2,
+html.dark .kpi-detail-row strong,
+html.dark .cashflow-kpi-grid strong {
+  color: #e2e8f0;
+}
+
+html.dark .dashboard-kpi-label,
+html.dark .kpi-stage-heading p,
+html.dark .kpi-detail-row span,
+html.dark .cashflow-kpi-grid span,
+html.dark .runway-kpi-progress-label span,
+html.dark .runway-kpi-assumptions {
+  color: #94a3b8;
+}
+
+html.dark .kpi-detail-row {
+  border-color: #263449;
+}
+
+html.dark .cashflow-kpi-grid > div {
+  border-color: #263449;
+  background: #111d32;
+}
+
+html.dark .runway-kpi-progress.progress-track {
+  background: #1e293b;
+}
+
+html.dark .runway-kpi-progress-label strong,
+html.dark .runway-kpi-completed {
+  color: #d7edbd;
 
   .bottom-nav {
     margin-right: -17px;

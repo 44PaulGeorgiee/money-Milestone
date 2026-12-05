@@ -5,18 +5,21 @@ import Link from "next/link";
 import AuthScreen from "./auth-screen";
 import {
   DEFAULT_USD_TO_PHP,
+  calculateMilestoneAmountRemaining,
+  calculateMonthsToReachTarget,
+  calculateMonthlyCashflowBreakdown,
   amountInDisplayCurrency,
   amountInUsd,
   applyTransactionToSnapshot,
-  calculateBudgetTargets,
-  calculateCumulativeSavings,
-  calculateCumulativeRunwayFunding,
   calculateFiForecast,
   calculateRunwayCash,
+  EQUITY_RICH_TARGET_USD,
   evaluateMilestones,
   formatCompactCurrency as formatCompactCurrencyAtRate,
   formatCurrency as formatCurrencyAtRate,
-  formatPercent,
+  formatCurrencyPrecise,
+  NET_ASSETS_TARGET_USD,
+  RUNWAY_TARGET_MONTHS,
   snapshotWithTransactionTotals,
   withCanonicalCurrentState,
 } from "../lib/milestones";
@@ -49,8 +52,6 @@ import type {
   AccountItem,
   BudgetSettings,
   CurrencyCode,
-  MilestoneKey,
-  MilestoneProgress,
   MonthlySnapshot,
   ProfileSettings,
   Transaction,
@@ -103,272 +104,38 @@ function Icon({
   );
 }
 
-const stageLetters: MilestoneKey[] = ["M", "O", "N", "E", "Y"];
-
-function StageStrip({
-  milestones,
-  selectedStage,
-  onSelect,
-}: {
-  milestones: MilestoneProgress[];
-  selectedStage: MilestoneKey;
-  onSelect: (stage: MilestoneKey) => void;
-}) {
+function ProgressBar({ value, className = "" }: { value: number; className?: string }) {
+  const progress = Math.min(100, Math.max(0, value));
   return (
-    <div className="stage-strip" aria-label="MONEY milestone progress">
-      {stageLetters.map((letter) => {
-        const milestone = milestones.find((item) => item.key === letter)!;
-        return (
-          <button
-            aria-pressed={selectedStage === letter}
-            className={`stage-pill stage-pill-${milestone.status} ${selectedStage === letter ? "stage-pill-selected" : ""}`}
-            key={letter}
-            title={`${letter} · ${milestone.name} — ${milestone.status}`}
-            onClick={() => onSelect(letter)}
-          >
-            <span className="stage-letter">{letter}</span>
-            <span className="stage-state">
-              {milestone.status === "unlocked" ? "Done" : milestone.status}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function ProgressBar({
-  value,
-  className = "",
-}: {
-  value: number;
-  className?: string;
-}) {
-  return (
-    <div className={`progress-track ${className}`}>
-      <div className="progress-fill" style={{ width: `${Math.min(value, 100)}%` }} />
-    </div>
-  );
-}
-
-function MilestoneDetail({
-  stage,
-  snapshot,
-  transactions,
-  snapshots,
-  profile,
-  currency,
-  forecast,
-}: {
-  stage: MilestoneKey;
-  snapshot: MonthlySnapshot;
-  transactions: Transaction[];
-  snapshots: MonthlySnapshot[];
-  profile: ProfileSettings;
-  currency: CurrencyCode;
-  forecast: ReturnType<typeof calculateFiForecast>;
-}) {
-  const configuredFxRate = profile.usdToPhpRate ?? DEFAULT_USD_TO_PHP;
-  const fxRate =
-    Number.isFinite(configuredFxRate) &&
-    configuredFxRate > 0 &&
-    configuredFxRate <= 1_000_000
-      ? configuredFxRate
-      : DEFAULT_USD_TO_PHP;
-  const formatCurrency = (amount: number, displayCurrency = currency) =>
-    formatCurrencyAtRate(amount, displayCurrency, fxRate);
-  const evaluation = evaluateMilestones(snapshot);
-  const milestone = evaluation.milestones.find((item) => item.key === stage)!;
-  const budgetTargets = calculateBudgetTargets(profile);
-  const cumulativeSavings = calculateCumulativeSavings(
-    transactions,
-    snapshot.accounts,
-    snapshots,
-  );
-  const runwayFunding = calculateCumulativeRunwayFunding(
-    transactions,
-    snapshot.accounts,
-  );
-  const stageStatus =
-    milestone.status === "active"
-      ? "Active focus"
-      : milestone.status === "unlocked"
-        ? "Unlocked"
-        : "Future stage";
-  const progressValue = Math.min(100, Math.max(0, milestone.progress));
-  const completionLabel = forecast.estimatedCompletionDate
-    ? new Date(forecast.estimatedCompletionDate).toLocaleDateString("en-US", {
-        month: "long",
-        year: "numeric",
-      })
-    : "Not currently on track";
-
-  const description: Record<MilestoneKey, { formula: string; target: string }> = {
-    M: {
-      formula: "Active income − monthly expenses",
-      target: "A positive monthly margin",
-    },
-    O: {
-      formula: "Dedicated runway cash ÷ monthly expenses",
-      target: "6 months first · 12 months stretch",
-    },
-    N: {
-      formula: "Liquid financial assets − liabilities",
-      target: formatCurrency(milestone.targetValue, currency),
-    },
-    E: {
-      formula: "Non-residence assets − liabilities",
-      target: formatCurrency(milestone.targetValue, currency),
-    },
-    Y: {
-      formula: "Pre-funded monthly income ÷ monthly expenses",
-      target: "Passive income covers 100% of spending",
-    },
-  };
-
-  return (
-    <section className="milestone-detail" aria-live="polite">
-      <div className="milestone-detail-heading">
-        <div>
-          <p className="eyebrow">{stageStatus.toUpperCase()} · MILESTONE {stage}</p>
-          <h3>{milestone.name}</h3>
-        </div>
-        <span className={`milestone-status milestone-status-${milestone.status}`}>
-          {stageStatus}
-        </span>
-      </div>
-      <p className="milestone-formula"><span>Formula</span>{description[stage].formula}</p>
-      <div className="milestone-detail-progress">
-        <ProgressBar value={progressValue} />
-        <span>{Math.round(progressValue)}% of current target</span>
-      </div>
-
-      {stage === "M" && (
-        <>
-          <div className="milestone-detail-values">
-            <span><small>Monthly margin</small><strong>{formatCurrency(evaluation.margin, currency)}</strong></span>
-            <span><small>Target</small><strong>{description.M.target}</strong></span>
-            <span><small>Saved / invested so far</small><strong>{formatCurrency(cumulativeSavings.amount, currency)}</strong></span>
-          </div>
-          <div className="milestone-detail-note">
-            Positive cash-flow months: <b>{cumulativeSavings.positiveMarginMonths}</b>
-            {" · "}investment-transfer months: <b>{cumulativeSavings.investmentTransferMonths}</b>
-          </div>
-          <div className="milestone-detail-values allocation-summary">
-            <span><small>Needs target</small><strong>{formatCurrency(budgetTargets.needs, currency)}</strong></span>
-            <span><small>Wants target</small><strong>{formatCurrency(budgetTargets.wants, currency)}</strong></span>
-            <span><small>Savings target</small><strong>{formatCurrency(budgetTargets.savings, currency)}</strong></span>
-          </div>
-        </>
-      )}
-
-      {stage === "O" && (
-        <>
-          <div className="milestone-detail-values">
-            <span><small>Runway fund</small><strong>{formatCurrency(calculateRunwayCash(snapshot), currency)}</strong></span>
-            <span><small>Coverage</small><strong>{evaluation.runwayMonths.toFixed(1)} months</strong></span>
-            <span><small>6-month target gap</small><strong>{formatCurrency(Math.max(0, snapshot.monthlyExpenses * 6 - calculateRunwayCash(snapshot)), currency)}</strong></span>
-          </div>
-          <div className="milestone-detail-note">
-            Cumulative runway funding logged: <b>{formatCurrency(runwayFunding.amount, currency)}</b>
-            {" · "}{runwayFunding.fundingActions} funding actions.
-            <br />
-            12-month stretch gap: <b>{formatCurrency(Math.max(0, snapshot.monthlyExpenses * 12 - calculateRunwayCash(snapshot)), currency)}</b>
-            {" · "}first target: <b>{RUNWAY_TARGET_LABEL}</b>
-          </div>
-        </>
-      )}
-
-      {stage === "N" && (
-        <div className="milestone-detail-values">
-          <span><small>Liquid net assets</small><strong>{formatCurrency(evaluation.liquidNetFinancialAssets, currency)}</strong></span>
-          <span><small>Target</small><strong>{description.N.target}</strong></span>
-          <span><small>Remaining</small><strong>{formatCurrency(Math.max(0, milestone.targetValue - evaluation.liquidNetFinancialAssets), currency)}</strong></span>
-        </div>
-      )}
-
-      {stage === "E" && (
-        <div className="milestone-detail-values">
-          <span><small>Net worth, home excluded</small><strong>{formatCurrency(evaluation.equityRichNetWorth, currency)}</strong></span>
-          <span><small>Target</small><strong>{description.E.target}</strong></span>
-          <span><small>Remaining</small><strong>{formatCurrency(Math.max(0, milestone.targetValue - evaluation.equityRichNetWorth), currency)}</strong></span>
-        </div>
-      )}
-
-      {stage === "Y" && (
-        <>
-          <div className="milestone-detail-values">
-            <span><small>Prefunded passive income</small><strong>{formatCurrency(evaluation.prefundedPassiveIncome, currency)}</strong></span>
-            <span><small>Monthly expenses</small><strong>{formatCurrency(forecast.targetMonthlyExpenses, currency)}</strong></span>
-            <span><small>Expense coverage</small><strong>{formatPercent(evaluation.passiveIncomeCoverage)}</strong></span>
-          </div>
-          <div className="fi-summary">
-            <div><small>FI corpus at {profile.expectedAnnualReturnPct}% return</small><strong>{formatCurrency(forecast.targetInvestedCorpus, currency)}</strong></div>
-            <div><small>Annual passive-income target</small><strong>{formatCurrency(forecast.annualPassiveIncomeNeeded, currency)}</strong></div>
-            <div><small>Estimated time to FI</small><strong>{forecast.monthsToFi === null ? "Not currently on track" : `${forecast.monthsToFi} months`}</strong></div>
-            <div><small>Approximate target date</small><strong>{completionLabel}</strong></div>
-            <p>
-              {profile.expectedAnnualReturnPct === 0
-                ? "A positive expected return is needed to estimate a finite FI corpus and completion date."
-                : <>Based on {formatCurrency(forecast.currentInvestedCapital, currency)} invested today and{" "}
-                  {formatCurrency(forecast.monthlyContribution, currency)} monthly contribution.</>}
-            </p>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-const RUNWAY_TARGET_LABEL = "6 months of expenses";
-
-function MetricCard({
-  label,
-  value,
-  detail,
-  icon,
-  tint = "mint",
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  icon: IconName;
-  tint?: "mint" | "sand";
-}) {
-  return (
-    <div className={`metric-card metric-${tint}`}>
-      <div className="metric-top">
-        <span className="metric-icon"><Icon name={icon} size={17} /></span>
-        <span className="metric-label">{label}</span>
-      </div>
-      <div className="metric-value">{value}</div>
-      <div className="metric-detail">{detail}</div>
+    <div
+      className={`progress-track ${className}`}
+      role="progressbar"
+      aria-label="Milestone progress"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(progress)}
+    >
+      <div className="progress-fill" style={{ width: `${progress}%` }} />
     </div>
   );
 }
 
 function DashboardHome({
   snapshot,
-  currency,
   transactions,
   snapshots,
   profile,
-  selectedStage,
-  onSelectStage,
-  onEditProfile,
+  currency,
+  activePeriod,
   onQuickEntry,
-  onViewTransactions,
 }: {
   snapshot: MonthlySnapshot;
-  currency: CurrencyCode;
   transactions: Transaction[];
   snapshots: MonthlySnapshot[];
   profile: ProfileSettings;
-  selectedStage: MilestoneKey;
-  onSelectStage: (stage: MilestoneKey) => void;
-  onEditProfile: () => void;
+  currency: CurrencyCode;
+  activePeriod: string;
   onQuickEntry: () => void;
-  onViewTransactions: () => void;
 }) {
   const configuredFxRate = profile.usdToPhpRate ?? DEFAULT_USD_TO_PHP;
   const fxRate =
@@ -377,189 +144,241 @@ function DashboardHome({
     configuredFxRate <= 1_000_000
       ? configuredFxRate
       : DEFAULT_USD_TO_PHP;
-  const formatCurrency = (amount: number, displayCurrency = currency) =>
-    formatCurrencyAtRate(amount, displayCurrency, fxRate);
-  const formatCompactCurrency = (amount: number, displayCurrency = currency) =>
-    formatCompactCurrencyAtRate(amount, displayCurrency, fxRate);
+  const formatCurrency = (amount: number) =>
+    formatCurrencyAtRate(amount, currency, fxRate);
+  const formatPreciseCurrency = (amount: number) =>
+    formatCurrencyPrecise(amount, currency, fxRate);
   const evaluation = evaluateMilestones(snapshot);
   const active = evaluation.milestones.find(
     (milestone) => milestone.key === evaluation.activeStage,
   )!;
-  const runwayProgress = Math.min((evaluation.runwayMonths / 12) * 100, 100);
-  const runwayLabel =
-    evaluation.runwayMonths < 10
-      ? evaluation.runwayMonths.toFixed(1)
-      : Math.round(evaluation.runwayMonths).toString();
-  const forecast = calculateFiForecast(snapshot, profile, new Date());
-  const budgetTargets = calculateBudgetTargets(profile);
-  const fiDate = forecast.estimatedCompletionDate
-    ? new Date(forecast.estimatedCompletionDate).toLocaleDateString("en-US", {
-        month: "short",
-        year: "numeric",
-      })
-    : "Not currently on track";
+  const stageNumber = evaluation.milestones.findIndex(
+    (milestone) => milestone.key === active.key,
+  ) + 1;
+  const allStagesCompleted = evaluation.milestones.every(
+    (milestone) => milestone.progress >= 100,
+  );
+  const currentPeriodSnapshot =
+    (activePeriod === snapshot.month
+      ? snapshot
+      : snapshots.find((item) => item.month === activePeriod)) ?? snapshot;
+  const fallbackActiveIncome =
+    profile.useIncomeBaseline || currentPeriodSnapshot.monthlyActiveIncome <= 0
+      ? profile.monthlyActiveIncome
+      : currentPeriodSnapshot.monthlyActiveIncome;
+  const fallbackExpenses =
+    activePeriod === new Date().toISOString().slice(0, 7) &&
+    profile.monthlyExpensesOverride !== undefined
+      ? profile.monthlyExpensesOverride
+      : currentPeriodSnapshot.monthlyExpenses;
+  const cashflow = calculateMonthlyCashflowBreakdown(
+    transactions,
+    snapshot.accounts,
+    activePeriod,
+    fallbackActiveIncome + (currentPeriodSnapshot.monthlyPassiveIncome ?? 0),
+    fallbackExpenses,
+    profile.useIncomeBaseline ? profile.monthlyActiveIncome : undefined,
+  );
+  const forecastIncome =
+    profile.monthlyActiveIncome > 0
+      ? profile.monthlyActiveIncome
+      : cashflow.income;
+  const plannedMonthlySavings =
+    Math.max(0, forecastIncome) * Math.max(0, profile.savingsPct) / 100;
+  const monthlyContribution = Math.min(
+    plannedMonthlySavings,
+    Math.max(0, cashflow.netSavings),
+  );
+  const fiForecast = calculateFiForecast(snapshot, profile, new Date());
+  const investedCapital = snapshot.accounts
+    .filter(
+      (account) =>
+        account.kind === "investment" || account.kind === "retirement",
+    )
+    .reduce((total, account) => total + Math.max(0, account.balance), 0);
+  const amountRemaining = allStagesCompleted
+    ? 0
+    : calculateMilestoneAmountRemaining(active, snapshot, evaluation);
+  const targetValue = (() => {
+    switch (active.key) {
+      case "M":
+        return 0.01;
+      case "O":
+        return snapshot.monthlyExpenses * RUNWAY_TARGET_MONTHS;
+      case "N":
+        return NET_ASSETS_TARGET_USD;
+      case "E":
+        return EQUITY_RICH_TARGET_USD;
+      case "Y":
+        return fiForecast.targetInvestedCorpus;
+    }
+  })();
+  const currentValue = (() => {
+    switch (active.key) {
+      case "M":
+        return evaluation.margin;
+      case "O":
+        return calculateRunwayCash(snapshot);
+      case "N":
+        return evaluation.liquidNetFinancialAssets;
+      case "E":
+        return evaluation.equityRichNetWorth;
+      case "Y":
+        return fiForecast.currentInvestedCapital;
+    }
+  })();
+  const monthsRemaining = allStagesCompleted
+    ? 0
+    : active.key === "Y" && profile.expectedAnnualReturnPct <= 0
+      ? null
+      : calculateMonthsToReachTarget(
+          currentValue,
+          targetValue,
+          monthlyContribution,
+          active.key === "O" || active.key === "M"
+            ? 0
+            : profile.expectedAnnualReturnPct,
+          active.key === "N" || active.key === "E"
+            ? investedCapital
+            : active.key === "Y"
+              ? fiForecast.currentInvestedCapital
+              : 0,
+        );
+  const periodLabel = new Date(`${activePeriod}-02T12:00:00`).toLocaleDateString(
+    "en-US",
+    { month: "long", year: "numeric" },
+  );
+  const activeValue = (() => {
+    switch (active.key) {
+      case "M":
+        return formatCurrency(evaluation.margin);
+      case "O":
+        return `${evaluation.runwayMonths.toFixed(1)} months`;
+      case "N":
+        return formatCurrency(evaluation.liquidNetFinancialAssets);
+      case "E":
+        return formatCurrency(evaluation.equityRichNetWorth);
+      case "Y":
+        return `${Math.round(evaluation.passiveIncomeCoverage * 100)}%`;
+    }
+  })();
+  const activeTarget = (() => {
+    switch (active.key) {
+      case "M":
+        return "Positive monthly margin";
+      case "O":
+        return `6 months - ${formatCurrency(snapshot.monthlyExpenses * RUNWAY_TARGET_MONTHS)}`;
+      case "N":
+        return `Liquid net assets of ${formatCurrency(NET_ASSETS_TARGET_USD)}`;
+      case "E":
+        return `Non-residence net worth of ${formatCurrency(EQUITY_RICH_TARGET_USD)}`;
+      case "Y":
+        return `Passive income covering ${formatCurrency(snapshot.monthlyExpenses)} / month`;
+    }
+  })();
+  const runwayEstimate = allStagesCompleted
+    ? "Completed"
+    : monthlyContribution <= 0
+      ? "Paused / Adjust allocation"
+      : active.key === "Y" && profile.expectedAnnualReturnPct <= 0
+        ? "Set a positive return assumption"
+        : monthsRemaining === null
+          ? "Not currently on track"
+          : monthsRemaining === 0
+            ? "Ready now"
+            : `About ${monthsRemaining} months`;
 
   return (
     <>
-      <div className="section-heading">
+      <div className="section-heading dashboard-heading">
         <div>
           <p className="eyebrow">YOUR MONEY, IN MOTION</p>
           <h1>Dashboard<span className="heading-period">.</span></h1>
         </div>
-        <button className="date-chip" onClick={onQuickEntry} aria-label="Add a monthly snapshot">
-          <span className="live-dot" /> This month
-          <span className="chip-chevron">⌄</span>
+        <button
+          className="date-chip"
+          onClick={onQuickEntry}
+          aria-label="Add a monthly snapshot"
+        >
+          Log snapshot <span className="chip-chevron">+</span>
         </button>
       </div>
 
-      <StageStrip
-        milestones={evaluation.milestones}
-        selectedStage={selectedStage}
-        onSelect={onSelectStage}
-      />
-
-      <section className="hero-card">
-        <div className="hero-topline">
-          <span className="hero-kicker"><span className="hero-spark"><Icon name="spark" size={13} /></span> ACTIVE STAGE</span>
-          <span className="hero-stage-count">
-            {stageLetters.indexOf(active.key) + 1}<span> / 5</span>
-          </span>
-        </div>
-        <div className="hero-title-line">
-          <span className="hero-letter">{active.key}</span>
-          <div>
-            <p className="hero-stage-name">{active.name}</p>
-            <h2>{active.title}</h2>
-          </div>
-        </div>
-        <div className="hero-value-row">
-          <div>
-            <div className="hero-value">
-              {active.key === "O"
-                ? `${runwayLabel} mo`
-                : active.key === "Y"
-                  ? formatPercent(evaluation.passiveIncomeCoverage)
-                  : formatCompactCurrency(active.currentValue, currency)}
-            </div>
-            <div className="hero-target">
-              {active.key === "O"
-                ? `of ${active.targetValue} months to your first target`
-                : active.key === "Y"
-                  ? "of monthly expenses covered"
-                  : `of ${formatCompactCurrency(active.targetValue, currency)} milestone`}
+      <section className="dashboard-kpi-grid" aria-label="Financial overview">
+        <article className="dashboard-kpi-card active-stage-kpi">
+          <p className="dashboard-kpi-label">ACTIVE STAGE</p>
+          <div className="kpi-stage-heading">
+            <span className="kpi-stage-letter">{active.key}</span>
+            <div>
+              <h2>{active.name}</h2>
+              <p>Stage {stageNumber} of 5 - {active.title}</p>
             </div>
           </div>
-          <div className="hero-progress-ring" style={{ "--progress": `${active.progress}%` } as React.CSSProperties}>
-            <span>{Math.round(active.progress)}<small>%</small></span>
+          <div className="kpi-detail-row">
+            <span>Current progress</span>
+            <strong>{activeValue}</strong>
           </div>
-        </div>
-        <ProgressBar value={active.progress} className="hero-progress-bar" />
-        <div className="hero-footer">
-          <span>Small steps. Real freedom.</span>
-          <span className="hero-footer-mark">M.O.N.E.Y.</span>
-        </div>
-      </section>
-
-      <MilestoneDetail
-        stage={selectedStage}
-        snapshot={snapshot}
-        transactions={transactions}
-        snapshots={snapshots}
-        profile={profile}
-        currency={currency}
-        forecast={forecast}
-      />
-
-      <section className="metric-grid" aria-label="Monthly financial metrics">
-        <MetricCard
-          label="Monthly margin"
-          value={formatCurrency(evaluation.margin, currency)}
-          detail={evaluation.hasPositiveMargin ? "You’re spending less than you earn" : "Income is below expenses"}
-          icon="arrow"
-          tint="mint"
-        />
-        <MetricCard
-          label="Runway"
-          value={`${runwayLabel} months`}
-          detail={`Runway reserve · ${formatCurrency(calculateRunwayCash(snapshot), currency)}`}
-          icon="clock"
-          tint="sand"
-        />
-      </section>
-
-      <section className="profile-overview-card" aria-label="Profile budget and FI plan">
-        <div className="profile-overview-heading">
-          <div><p className="eyebrow">YOUR PROFILE PLAN</p><h3>Budget & FI outlook</h3></div>
-          <button className="text-button" onClick={onEditProfile}>Edit profile <Icon name="arrow" size={14} /></button>
-        </div>
-        <div className="profile-overview-budgets">
-          <span><small>Needs</small><strong>{formatCurrency(budgetTargets.needs, currency)}</strong></span>
-          <span><small>Wants</small><strong>{formatCurrency(budgetTargets.wants, currency)}</strong></span>
-          <span><small>Savings</small><strong>{formatCurrency(budgetTargets.savings, currency)}</strong></span>
-        </div>
-        <div className="profile-overview-fi">
-          <span><small>Return assumption</small><strong>{profile.expectedAnnualReturnPct}% / year</strong></span>
-          <span><small>Monthly spend target</small><strong>{formatCurrency(forecast.targetMonthlyExpenses, currency)}</strong></span>
-          <span><small>FI corpus target</small><strong>{formatCurrency(forecast.targetInvestedCorpus, currency)}</strong></span>
-          <span><small>Estimated FI date</small><strong>{forecast.monthsToFi === null ? fiDate : `${forecast.monthsToFi} mo · ${fiDate}`}</strong></span>
-        </div>
-        <p className="profile-overview-note">
-          Income for Margin: {profile.useIncomeBaseline ? "profile baseline" : "logged transactions"}.
-          {" "}Allocation total: {budgetTargets.totalPercent.toFixed(1)}%.
-        </p>
-      </section>
-
-      <button className="ledger-summary" onClick={onViewTransactions}>
-        <div className="ledger-summary-heading">
-          <span><span className="ledger-summary-dot" /> LIVE BUDGET</span>
-          <b>{transactions.filter((transaction) => transaction.date.slice(0, 7) === snapshot.month).length} entries <span>→</span></b>
-        </div>
-        <div className="ledger-summary-values">
-          <span><small>Active income</small><strong>{formatCurrency(snapshot.monthlyActiveIncome, currency)}</strong></span>
-          <span><small>Passive income</small><strong>{formatCurrency(snapshot.monthlyPassiveIncome ?? 0, currency)}</strong></span>
-          <span><small>Spent</small><strong>{formatCurrency(snapshot.monthlyExpenses, currency)}</strong></span>
-        </div>
-      </button>
-
-      {evaluation.lifestyleCreep && (
-        <div className="warning-note" role="status">
-          <span className="warning-symbol">!</span>
-          <span><strong>Lifestyle creep alert</strong><small>Spending is above your {formatCurrency(snapshot.lifestyleCap, currency)} lifestyle cap.</small></span>
-          <span className="warning-arrow">↗</span>
-        </div>
-      )}
-
-      <section className="runway-card">
-        <div className="runway-heading">
-          <div>
-            <p className="eyebrow">YOUR SAFETY NET</p>
-            <h3>Transition fund</h3>
+          <div className="kpi-detail-row">
+            <span>Target threshold</span>
+            <strong>{activeTarget}</strong>
           </div>
-          <button className="text-button" onClick={onQuickEntry}>Update <Icon name="arrow" size={14} /></button>
-        </div>
-        <div className="runway-bar-wrap">
-          <ProgressBar value={runwayProgress} className="runway-progress" />
-          <div className="runway-marker marker-six" />
-          <div className="runway-marker marker-twelve" />
-        </div>
-        <div className="runway-labels">
-          <span><i className="marker-dot" /> {runwayLabel} months saved</span>
-          <span>6 mo <b>·</b> 12 mo</span>
-        </div>
-        <div className="runway-targets">
-          <span><b>6 months</b><small>first milestone</small></span>
-          <span className={`target-status ${evaluation.runwayMonths >= 6 ? "target-reached" : ""}`}>
-            {evaluation.runwayMonths >= 6 ? "Reached" : `${Math.min(Math.round((evaluation.runwayMonths / 6) * 100), 99)}% there`}
-          </span>
-          <span className="stretch-target"><b>12 months</b><small>stretch goal</small></span>
-        </div>
-      </section>
+        </article>
 
-      <div className="next-step-card">
-        <span className="next-icon"><Icon name="spark" size={17} /></span>
-        <div><strong>Your next milestone</strong><p>{active.name} · {active.title}</p></div>
-        <button aria-label="Update your progress" onClick={onQuickEntry}><Icon name="arrow" size={17} /></button>
-      </div>
+        <article className="dashboard-kpi-card cashflow-kpi">
+          <div className="cashflow-kpi-heading">
+            <div>
+              <p className="dashboard-kpi-label">CASHFLOW BREAKDOWN</p>
+              <h2>{periodLabel}</h2>
+            </div>
+          </div>
+          <div className="cashflow-kpi-grid">
+            <div>
+              <span>Spent</span>
+              <strong>{formatCurrency(cashflow.spent)}</strong>
+            </div>
+            <div>
+              <span>Invested</span>
+              <strong>{formatCurrency(cashflow.invested)}</strong>
+            </div>
+            <div>
+              <span>Saved</span>
+              <strong>{formatCurrency(cashflow.saved)}</strong>
+            </div>
+          </div>
+        </article>
+
+        <article className="dashboard-kpi-card runway-kpi">
+          <p className="dashboard-kpi-label">
+            {allStagesCompleted ? "MILESTONES" : "NEXT STAGE - " + active.name.toUpperCase()}
+          </p>
+          <h2>{allStagesCompleted ? "Your plan is complete" : active.title}</h2>
+          {allStagesCompleted ? (
+            <p className="runway-kpi-completed">Completed</p>
+          ) : (
+            <>
+              <div
+                className="runway-kpi-progress-label"
+                aria-label={`${Math.round(active.progress)} percent progress`}
+              >
+                <span>Progress</span>
+                <strong>{Math.round(active.progress)}%</strong>
+              </div>
+              <ProgressBar value={active.progress} className="runway-kpi-progress" />
+              <div className="kpi-detail-row runway-kpi-remaining">
+                <span>Amount remaining</span>
+                <strong>{formatPreciseCurrency(amountRemaining)}</strong>
+              </div>
+              <div className="kpi-detail-row runway-kpi-months">
+                <span>Estimated time</span>
+                <strong>{runwayEstimate}</strong>
+              </div>
+              <p className="runway-kpi-assumptions">
+                Based on {profile.savingsPct}% savings allocation and {profile.expectedAnnualReturnPct}% expected annual return.
+              </p>
+            </>
+          )}
+        </article>
+      </section>
     </>
   );
 }
@@ -830,7 +649,6 @@ export default function Dashboard() {
     lifestyleCap: starterSnapshot.lifestyleCap,
     profile: starterProfile,
   });
-  const [selectedStage, setSelectedStage] = useState<MilestoneKey | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(
     new Date().toISOString().slice(0, 7),
   );
@@ -1023,8 +841,6 @@ export default function Dashboard() {
     () => evaluateMilestones(dashboardSnapshot),
     [dashboardSnapshot],
   );
-  const activeStage = currentEvaluation.activeStage;
-  const selectedMilestone = selectedStage ?? activeStage;
 
   const handleSave = async (nextSnapshot: MonthlySnapshot) => {
     const nextSnapshots = [
@@ -1180,7 +996,6 @@ export default function Dashboard() {
     try {
       await saveBudgetSettings(nextSettings, authUserId ?? undefined);
       setBudgetSettings(nextSettings);
-      setSelectedStage(null);
       setView("Dashboard");
       setSuccessMessage("Profile saved. Dashboard updated with your latest assumptions.");
     } catch (error) {
@@ -1283,11 +1098,8 @@ export default function Dashboard() {
             snapshots={snapshots}
             currency={currency}
             profile={profile}
-            selectedStage={selectedMilestone}
-            onSelectStage={setSelectedStage}
-            onEditProfile={() => setView("Profile")}
+            activePeriod={selectedMonth}
             onQuickEntry={() => setQuickEntryOpen(true)}
-            onViewTransactions={() => setView("Transactions")}
           />
         )}
         {view === "Accounts" && <AccountList snapshot={dashboardSnapshot} currency={currency} fxRate={fxRate} onQuickEntry={() => setQuickEntryOpen(true)} />}

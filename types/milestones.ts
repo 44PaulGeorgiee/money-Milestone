@@ -67,6 +67,15 @@ export interface MonthlyTransactionTotals {
   passiveIncomeStreamIds: string[];
 }
 
+export interface MonthlyCashflowBreakdown {
+  income: number;
+  spent: number;
+  invested: number;
+  saved: number;
+  netSavings: number;
+  hasTransactions: boolean;
+}
+
 export interface ProfileSettings {
   monthlyActiveIncome: number;
   needsPct: number;

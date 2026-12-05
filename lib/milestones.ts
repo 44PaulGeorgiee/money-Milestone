@@ -9,6 +9,7 @@ import type {
   MilestoneEvaluation,
   MilestoneKey,
   MilestoneProgress,
+  MonthlyCashflowBreakdown,
   MonthlySnapshot,
   MonthlyTransactionTotals,
   ProfileSettings,
@@ -117,6 +118,137 @@ export function calculateMonthlyTransactionTotals(
       passiveIncomeStreamIds: [],
     },
   );
+}
+
+export function calculateMonthlyCashflowBreakdown(
+  transactions: Transaction[],
+  accounts: AccountItem[],
+  month: string,
+  fallbackIncome: number,
+  fallbackExpenses: number,
+  activeIncomeBaseline?: number,
+): MonthlyCashflowBreakdown {
+  const monthTransactions = transactions.filter(
+    (transaction) => transaction.date.slice(0, 7) === month,
+  );
+  const totals = calculateMonthlyTransactionTotals(transactions, month);
+  const hasTransactions = monthTransactions.length > 0;
+  const income = hasTransactions
+    ? (activeIncomeBaseline ?? totals.activeIncome) + totals.passiveIncome
+    : fallbackIncome;
+  const investmentExpenses = monthTransactions.reduce((total, transaction) => {
+    if (transaction.type !== "expense" || transaction.category !== "Investment") {
+      return total;
+    }
+    return total + transactionAmountInUsd(transaction);
+  }, 0);
+  const spent = hasTransactions
+    ? Math.max(0, totals.expenses - investmentExpenses)
+    : fallbackExpenses;
+  const investmentAccountIds = new Set(
+    accounts
+      .filter(
+        (account) =>
+          account.kind === "investment" || account.kind === "retirement",
+      )
+      .map((account) => account.id),
+  );
+  const investedTransfers = monthTransactions.reduce((total, transaction) => {
+    if (
+      transaction.type !== "transfer" ||
+      !transaction.destinationAccountId ||
+      !investmentAccountIds.has(transaction.destinationAccountId)
+    ) {
+      return total;
+    }
+    return total + transactionAmountInUsd(transaction);
+  }, 0);
+  const invested = investmentExpenses + investedTransfers;
+  const netSavings = income - spent;
+
+  return {
+    income,
+    spent,
+    invested,
+    saved: Math.max(0, netSavings - invested),
+    netSavings,
+    hasTransactions,
+  };
+}
+
+export function calculateMilestoneAmountRemaining(
+  milestone: MilestoneProgress,
+  snapshot: MonthlySnapshot,
+  evaluation: MilestoneEvaluation,
+): number {
+  switch (milestone.key) {
+    case "M":
+      return Math.max(0, 0.01 - evaluation.margin);
+    case "O":
+      return Math.max(
+        0,
+        snapshot.monthlyExpenses * RUNWAY_TARGET_MONTHS -
+          calculateRunwayCash(snapshot),
+      );
+    case "N":
+      return Math.max(
+        0,
+        NET_ASSETS_TARGET_USD - evaluation.liquidNetFinancialAssets,
+      );
+    case "E":
+      return Math.max(
+        0,
+        EQUITY_RICH_TARGET_USD - evaluation.equityRichNetWorth,
+      );
+    case "Y":
+      return Math.max(
+        0,
+        snapshot.monthlyExpenses - evaluation.prefundedPassiveIncome,
+      );
+  }
+}
+
+export function calculateMonthsToReachTarget(
+  currentValue: number,
+  targetValue: number,
+  monthlyContribution: number,
+  expectedAnnualReturnPct: number,
+  interestBearingCapital = currentValue,
+): number | null {
+  if (currentValue >= targetValue) return 0;
+  if (
+    !Number.isFinite(currentValue) ||
+    !Number.isFinite(targetValue) ||
+    !Number.isFinite(monthlyContribution) ||
+    !Number.isFinite(expectedAnnualReturnPct) ||
+    monthlyContribution <= 0 ||
+    expectedAnnualReturnPct < 0
+  ) {
+    return null;
+  }
+
+  const monthlyRate = expectedAnnualReturnPct / 100 / 12;
+  if (monthlyRate === 0) {
+    const months = Math.ceil((targetValue - currentValue) / monthlyContribution);
+    return Number.isFinite(months) && months >= 0 ? months : null;
+  }
+
+  const investedCapital = Math.max(0, interestBearingCapital);
+  const nonInvestedValue = currentValue - investedCapital;
+  const targetInvestedValue = targetValue - nonInvestedValue;
+  const contributionBase = monthlyContribution / monthlyRate;
+  const denominator = investedCapital + contributionBase;
+  const growthFactor = (targetInvestedValue + contributionBase) / denominator;
+  if (
+    denominator <= 0 ||
+    !Number.isFinite(growthFactor) ||
+    growthFactor <= 1
+  ) {
+    return null;
+  }
+
+  const months = Math.ceil(Math.log(growthFactor) / Math.log1p(monthlyRate));
+  return Number.isFinite(months) && months >= 0 ? months : null;
 }
 
 export function applyTransactionToAccounts(
@@ -641,6 +773,20 @@ export function formatCurrency(
     style: "currency",
     currency,
     maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+export function formatCurrencyPrecise(
+  amountInUsd: number,
+  currency: CurrencyCode = "USD",
+  usdToPhpRate = DEFAULT_USD_TO_PHP,
+): string {
+  const amount = currency === "PHP" ? amountInUsd * usdToPhpRate : amountInUsd;
+  return new Intl.NumberFormat(currency === "PHP" ? "en-PH" : "en-US", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(amount);
 }
 
