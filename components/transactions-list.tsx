@@ -25,6 +25,7 @@ export default function TransactionsList({
   month,
   onMonthChange,
   onAdd,
+  onDelete,
 }: {
   transactions: Transaction[];
   accounts: AccountItem[];
@@ -33,9 +34,14 @@ export default function TransactionsList({
   month: string;
   onMonthChange: (month: string) => void;
   onAdd: () => void;
+  onDelete: (transaction: Transaction) => Promise<void>;
 }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string>(ALL_CATEGORIES);
+  const [transactionToDelete, setTransactionToDelete] =
+    useState<Transaction | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const accountNames = useMemo(
     () => new Map(accounts.map((account) => [account.id, account.name])),
     [accounts],
@@ -94,6 +100,24 @@ export default function TransactionsList({
     },
     new Map(),
   );
+
+  const confirmDelete = async () => {
+    if (!transactionToDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await onDelete(transactionToDelete);
+      setTransactionToDelete(null);
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : "Could not delete the transaction. Please try again.",
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <>
@@ -212,6 +236,18 @@ export default function TransactionsList({
                         </small>
                       </div>
                       <b className="transaction-row-amount">{amountPrefix}{amount}</b>
+                      <button
+                        type="button"
+                        className="transaction-delete-button"
+                        aria-label={`Delete ${transaction.category} transaction`}
+                        title="Delete transaction"
+                        onClick={() => {
+                          setDeleteError("");
+                          setTransactionToDelete(transaction);
+                        }}
+                      >
+                        Delete
+                      </button>
                     </article>
                   );
                 })}
@@ -221,6 +257,73 @@ export default function TransactionsList({
         </div>
       )}
       <div className="ledger-footnote">All totals use the selected display currency and current exchange rates.</div>
+      {transactionToDelete && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (
+              !deleting &&
+              event.target === event.currentTarget
+            ) {
+              setTransactionToDelete(null);
+              setDeleteError("");
+            }
+          }}
+        >
+          <section
+            className="quick-modal delete-confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-transaction-title"
+            aria-describedby="delete-transaction-message"
+          >
+            <div className="modal-handle" />
+            <div className="modal-heading">
+              <div>
+                <p className="eyebrow">TRANSACTION</p>
+                <h2 id="delete-transaction-title">Delete transaction?</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Close dialog"
+                disabled={deleting}
+                onClick={() => {
+                  setTransactionToDelete(null);
+                  setDeleteError("");
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <p className="delete-confirm-message" id="delete-transaction-message">
+              Are you sure you want to delete this transaction?
+            </p>
+            {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
+            <div className="delete-confirm-actions">
+              <button
+                type="button"
+                className="delete-confirm-cancel"
+                disabled={deleting}
+                onClick={() => {
+                  setTransactionToDelete(null);
+                  setDeleteError("");
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="delete-confirm-submit"
+                disabled={deleting}
+                onClick={() => void confirmDelete()}
+              >
+                {deleting ? "Deleting…" : "Delete transaction"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </>
   );
 }

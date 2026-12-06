@@ -1411,6 +1411,42 @@ button {
   opacity: .7;
 }
 
+.delete-confirm-message {
+  margin: 18px 0;
+  color: #647064;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.delete-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.delete-confirm-actions button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.delete-confirm-cancel {
+  color: #506052;
+  background: #edf0e9;
+}
+
+.delete-confirm-submit {
+  color: #fff;
+  background: #a64e43;
+}
+
+.delete-confirm-actions button:disabled {
+  cursor: wait;
+  opacity: .7;
+}
+
 .modal-footnote {
   margin: 9px 0 0;
   color: #929a91;
@@ -2490,6 +2526,29 @@ html.dark .sign-out-button {
   line-height: 1.4;
 }
 
+.transaction-toast {
+  position: fixed;
+  z-index: 20;
+  right: 16px;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border: 1px solid #d5e5c7;
+  border-radius: 12px;
+  color: #3e5b35;
+  background: #eff7e8;
+  box-shadow: 0 8px 24px #15251c24;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+  animation: toast-enter .2s ease-out both;
+}
+
+@keyframes toast-enter {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
 html.dark .profile-overview-card {
   border-color: #334155;
   background: #0f172a;
@@ -2518,6 +2577,13 @@ html.dark .app-success {
   border-color: #36573d;
   color: #d7edbd;
   background: #17251f;
+}
+
+html.dark .transaction-toast {
+  border-color: #36573d;
+  color: #d7edbd;
+  background: #17251f;
+  box-shadow: 0 8px 24px #0006;
 }
 
 html.dark .pending-sync-banner {
@@ -2942,6 +3008,22 @@ html.dark .pending-sync-banner button {
   flex: 0 0 auto;
   color: #8d584e;
   font-size: 9px;
+}
+
+.transaction-delete-button {
+  flex: 0 0 auto;
+  padding: 6px 7px;
+  border: 1px solid #e8d8d4;
+  border-radius: 7px;
+  color: #99564d;
+  background: #fff9f7;
+  font-size: 8px;
+  font-weight: 650;
+}
+
+.transaction-delete-button:hover {
+  border-color: #d7aaa2;
+  background: #fff1ed;
 }
 
 .transaction-income .transaction-row-amount {
@@ -3707,6 +3789,21 @@ html.dark .empty-icon {
 
 html.dark .form-error {
   color: #fca5a5;
+}
+
+html.dark .delete-confirm-message {
+  color: #cbd5c3;
+}
+
+html.dark .delete-confirm-cancel {
+  color: #d3ddcf;
+  background: #263449;
+}
+
+html.dark .transaction-delete-button {
+  border-color: #62403c;
+  color: #f0aaa0;
+  background: #2b1f20;
 }
 
 html.dark .icon-button,

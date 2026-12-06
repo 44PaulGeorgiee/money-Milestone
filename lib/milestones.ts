@@ -18,10 +18,10 @@ import type {
 } from "../types/milestones";
 
 export const DEFAULT_USD_TO_PHP = 56;
-export const RUNWAY_TARGET_MONTHS = 12;
+export const RUNWAY_TARGET_MONTHS = 6;
 export const RUNWAY_STRETCH_MONTHS = 12;
-export const NET_ASSETS_TARGET_USD = 1_000_000;
-export const EQUITY_RICH_TARGET_USD = 10_000_000;
+export const NET_ASSETS_TARGET_PHP = 1_000_000;
+export const EQUITY_RICH_TARGET_PHP = 10_000_000;
 
 export const TRANSACTION_CATEGORIES: TransactionCategory[] = [
   "Food & Dining",
@@ -193,6 +193,7 @@ export function calculateMilestoneAmountRemaining(
   snapshot: MonthlySnapshot,
   evaluation: MilestoneEvaluation,
   monthlyNeeds?: number,
+  usdToPhpRate = DEFAULT_USD_TO_PHP,
 ): number {
   switch (milestone.key) {
     case "M":
@@ -208,12 +209,14 @@ export function calculateMilestoneAmountRemaining(
     case "N":
       return Math.max(
         0,
-        NET_ASSETS_TARGET_USD - evaluation.investedAssets,
+        amountInUsd(NET_ASSETS_TARGET_PHP, "PHP", usdToPhpRate) -
+          evaluation.investedAssets,
       );
     case "E":
       return Math.max(
         0,
-        EQUITY_RICH_TARGET_USD - evaluation.investedAssets,
+        amountInUsd(EQUITY_RICH_TARGET_PHP, "PHP", usdToPhpRate) -
+          evaluation.investedAssets,
       );
     case "Y":
       return Math.max(
@@ -346,6 +349,72 @@ export function applyTransactionToSnapshot(
     ...snapshot,
     accounts: applyTransactionToAccounts(snapshot.accounts, transaction),
   };
+}
+
+export function reverseTransactionFromSnapshot(
+  snapshot: MonthlySnapshot,
+  transaction: Transaction,
+): MonthlySnapshot {
+  if (!Number.isFinite(transaction.amount) || transaction.amount <= 0) {
+    throw new Error("Transaction amount must be greater than zero.");
+  }
+  let affectedAccountIds = [transaction.accountId];
+  if (transaction.type === "transfer") {
+    const destinationAccountId = transaction.destinationAccountId;
+    if (
+      !destinationAccountId ||
+      transaction.accountId === destinationAccountId
+    ) {
+      throw new Error("The transfer must reference two different accounts.");
+    }
+    affectedAccountIds = [transaction.accountId, destinationAccountId];
+  }
+  for (const id of affectedAccountIds) {
+    if (!snapshot.accounts.some((account) => account.id === id)) {
+      throw new Error(`Transaction references an unknown account: ${id}`);
+    }
+  }
+
+  const amount = transactionAmountInUsd(transaction);
+  const accounts = snapshot.accounts.map((account) => {
+    if (transaction.type === "transfer") {
+      if (account.id === transaction.accountId) {
+        return { ...account, balance: account.balance + amount };
+      }
+      if (account.id === transaction.destinationAccountId) {
+        return { ...account, balance: account.balance - amount };
+      }
+      return account;
+    }
+    if (account.id !== transaction.accountId) return account;
+    return {
+      ...account,
+      balance:
+        account.balance + (transaction.type === "income" ? -amount : amount),
+    };
+  });
+
+  let liabilities = snapshot.liabilities;
+  if (
+    transaction.type === "expense" &&
+    transaction.category === "Debt Payoff"
+  ) {
+    const principal = transaction.liabilityPrincipal ?? 0;
+    if (
+      !Number.isFinite(principal) ||
+      principal < 0 ||
+      principal > transaction.amount
+    ) {
+      throw new Error("Debt principal must be between zero and the payment amount.");
+    }
+    liabilities += amountInUsd(
+      principal,
+      transaction.currency,
+      transaction.appliedFxRate,
+    );
+  }
+
+  return { ...snapshot, accounts, liabilities };
 }
 
 export function snapshotWithTransactionTotals(
@@ -730,6 +799,7 @@ export function hasLifestyleCreep(snapshot: MonthlySnapshot): boolean {
 export function evaluateMilestones(
   snapshot: MonthlySnapshot,
   monthlyNeeds?: number,
+  usdToPhpRate = DEFAULT_USD_TO_PHP,
 ): MilestoneEvaluation {
   const margin = calculateMargin(snapshot);
   const runwayMonths =
@@ -739,14 +809,24 @@ export function evaluateMilestones(
   const liquidNetFinancialAssets = calculateLiquidNetFinancialAssets(snapshot);
   const equityRichNetWorth = calculateEquityRichNetWorth(snapshot);
   const investedAssets = calculateInvestedAssets(snapshot);
+  const netAssetsTarget = amountInUsd(
+    NET_ASSETS_TARGET_PHP,
+    "PHP",
+    usdToPhpRate,
+  );
+  const equityRichTarget = amountInUsd(
+    EQUITY_RICH_TARGET_PHP,
+    "PHP",
+    usdToPhpRate,
+  );
   const prefundedPassiveIncome = calculatePrefundedPassiveIncome(snapshot);
   const passiveIncomeCoverage = calculatePassiveIncomeCoverage(snapshot);
 
   const reached: Record<MilestoneKey, boolean> = {
     M: margin > 0,
     O: runwayMonths >= RUNWAY_TARGET_MONTHS,
-    N: investedAssets >= NET_ASSETS_TARGET_USD,
-    E: investedAssets >= EQUITY_RICH_TARGET_USD,
+    N: investedAssets >= netAssetsTarget,
+    E: investedAssets >= equityRichTarget,
     Y: passiveIncomeCoverage >= 1,
   };
   const definitions: Array<
@@ -773,20 +853,16 @@ export function evaluateMilestones(
       name: "Net Assets",
       title: "Grow your investment portfolio",
       currentValue: investedAssets,
-      targetValue: NET_ASSETS_TARGET_USD,
-      progress: clampProgress(
-        (investedAssets / NET_ASSETS_TARGET_USD) * 100,
-      ),
+      targetValue: netAssetsTarget,
+      progress: clampProgress((investedAssets / netAssetsTarget) * 100),
     },
     {
       key: "E",
       name: "Equity Rich",
       title: "Grow your investments further",
       currentValue: investedAssets,
-      targetValue: EQUITY_RICH_TARGET_USD,
-      progress: clampProgress(
-        (investedAssets / EQUITY_RICH_TARGET_USD) * 100,
-      ),
+      targetValue: equityRichTarget,
+      progress: clampProgress((investedAssets / equityRichTarget) * 100),
     },
     {
       key: "Y",

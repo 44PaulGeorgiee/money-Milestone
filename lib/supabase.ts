@@ -10,7 +10,11 @@ import type {
   Transaction,
   TransactionCategory,
 } from "../types/milestones";
-import { DEFAULT_USD_TO_PHP, TRANSACTION_CATEGORIES } from "./milestones";
+import {
+  DEFAULT_USD_TO_PHP,
+  reverseTransactionFromSnapshot,
+  TRANSACTION_CATEGORIES,
+} from "./milestones";
 
 const STORAGE_KEY = "money-milestones-snapshots";
 const TRANSACTIONS_KEY = "money-milestones-transactions";
@@ -527,6 +531,75 @@ export async function saveTransactionData(
   return {
     accounts: saved.accounts,
     settings: saved.settings,
+  };
+}
+
+export async function deleteTransactionData(
+  transaction: Transaction,
+  transactions: Transaction[],
+  currentSnapshot: MonthlySnapshot,
+  currentSettings: BudgetSettings,
+  userId?: string,
+): Promise<{ accounts: AccountItem[]; settings: BudgetSettings }> {
+  const nextTransactions = transactions.filter(
+    (item) => item.id !== transaction.id,
+  );
+  if (nextTransactions.length === transactions.length) {
+    throw new Error("This transaction is no longer in your activity.");
+  }
+  const nextSnapshot = reverseTransactionFromSnapshot(
+    currentSnapshot,
+    transaction,
+  );
+  const nextSettings: BudgetSettings = {
+    ...currentSettings,
+    liabilities: nextSnapshot.liabilities,
+  };
+  const storageMode = getStorageMode();
+
+  if (storageMode === "local") {
+    window.localStorage.setItem(
+      TRANSACTIONS_KEY,
+      JSON.stringify(nextTransactions),
+    );
+    window.localStorage.setItem(
+      ACCOUNTS_KEY,
+      JSON.stringify(nextSnapshot.accounts),
+    );
+    window.localStorage.setItem(
+      BUDGET_SETTINGS_KEY,
+      JSON.stringify(nextSettings),
+    );
+    return { accounts: nextSnapshot.accounts, settings: nextSettings };
+  }
+
+  const ownerId = requireUserId(userId);
+  const response = await supabaseRequest(
+    "rpc/delete_money_transaction_bundle",
+    ownerId,
+    {
+      method: "POST",
+      body: JSON.stringify({ p_transaction_id: transaction.id }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Could not delete transaction from Supabase (${response.status}).`,
+    );
+  }
+  const deleted: unknown = await response.json();
+  if (
+    !isRecord(deleted) ||
+    typeof deleted.deleted !== "boolean" ||
+    !Array.isArray(deleted.accounts) ||
+    !deleted.accounts.every(isAccountItem) ||
+    !isBudgetSettings(deleted.settings)
+  ) {
+    throw new Error("Supabase returned an invalid transaction deletion result.");
+  }
+  return {
+    accounts: deleted.accounts,
+    settings: deleted.settings,
   };
 }
 

@@ -13,15 +13,16 @@ import {
   amountInDisplayCurrency,
   amountInUsd,
   applyTransactionToSnapshot,
+  reverseTransactionFromSnapshot,
   calculateFiForecast,
   calculateOptionalityResources,
   calculatePrefundedPassiveIncome,
-  EQUITY_RICH_TARGET_USD,
+  EQUITY_RICH_TARGET_PHP,
   evaluateMilestones,
   formatCompactCurrency as formatCompactCurrencyAtRate,
   formatCurrency as formatCurrencyAtRate,
   formatCurrencyPrecise,
-  NET_ASSETS_TARGET_USD,
+  NET_ASSETS_TARGET_PHP,
   RUNWAY_TARGET_MONTHS,
   snapshotWithTransactionTotals,
   withCanonicalCurrentState,
@@ -51,6 +52,7 @@ import {
   loadBudgetSettings,
   loadSnapshots,
   loadTransactions,
+  deleteTransactionData,
   saveBudgetSettings,
   saveSnapshot,
   saveTransactionData,
@@ -148,6 +150,7 @@ function DashboardHome({
   profile,
   currency,
   fxRate,
+  phpFxRate,
   activePeriod,
   onQuickEntry,
 }: {
@@ -157,6 +160,7 @@ function DashboardHome({
   profile: ProfileSettings;
   currency: CurrencyCode;
   fxRate: number;
+  phpFxRate: number;
   activePeriod: string;
   onQuickEntry: () => void;
 }) {
@@ -166,8 +170,16 @@ function DashboardHome({
     formatCurrencyAtRate(amount, currency, fxRate);
   const formatPreciseCurrency = (amount: number) =>
     formatCurrencyPrecise(amount, currency, fxRate);
+  const formatPhpCurrency = (amount: number) =>
+    formatCurrencyAtRate(amount, "PHP", phpFxRate);
+  const formatPhpTarget = (amount: number) =>
+    new Intl.NumberFormat("en-PH", {
+      style: "currency",
+      currency: "PHP",
+      maximumFractionDigits: 0,
+    }).format(amount);
   const monthlyNeeds = monthlyNeedsFor(profile, snapshot);
-  const evaluation = evaluateMilestones(snapshot, monthlyNeeds);
+  const evaluation = evaluateMilestones(snapshot, monthlyNeeds, phpFxRate);
   const active = evaluation.milestones.find(
     (milestone) => milestone.key === evaluation.activeStage,
   )!;
@@ -248,9 +260,9 @@ function DashboardHome({
       case "O":
         return `${evaluation.runwayMonths.toFixed(1)} months`;
       case "N":
-        return formatCurrency(evaluation.investedAssets);
+        return formatPhpCurrency(evaluation.investedAssets);
       case "E":
-        return formatCurrency(evaluation.investedAssets);
+        return formatPhpCurrency(evaluation.investedAssets);
       case "Y":
         return `${Math.round(evaluation.passiveIncomeCoverage * 100)}%`;
     }
@@ -286,6 +298,7 @@ function DashboardHome({
         snapshot,
         evaluation,
         monthlyNeeds,
+        phpFxRate,
       );
   const targetValue = (() => {
     switch (active.key) {
@@ -294,9 +307,9 @@ function DashboardHome({
       case "O":
         return monthlyNeeds * RUNWAY_TARGET_MONTHS;
       case "N":
-        return NET_ASSETS_TARGET_USD;
+        return amountInUsd(NET_ASSETS_TARGET_PHP, "PHP", phpFxRate);
       case "E":
-        return EQUITY_RICH_TARGET_USD;
+        return amountInUsd(EQUITY_RICH_TARGET_PHP, "PHP", phpFxRate);
       case "Y":
         return fiForecast.targetInvestedCorpus;
     }
@@ -343,9 +356,9 @@ function DashboardHome({
       case "O":
         return `${evaluation.runwayMonths.toFixed(1)} months`;
       case "N":
-        return formatCurrency(evaluation.investedAssets);
+        return formatPhpCurrency(evaluation.investedAssets);
       case "E":
-        return formatCurrency(evaluation.investedAssets);
+        return formatPhpCurrency(evaluation.investedAssets);
       case "Y":
         return `${Math.round(evaluation.passiveIncomeCoverage * 100)}%`;
     }
@@ -355,11 +368,11 @@ function DashboardHome({
       case "M":
         return "Positive monthly margin";
       case "O":
-        return `6 months - ${formatCurrency(monthlyNeeds * RUNWAY_TARGET_MONTHS)}`;
+        return `${RUNWAY_TARGET_MONTHS} months - ${formatCurrency(monthlyNeeds * RUNWAY_TARGET_MONTHS)}`;
       case "N":
-        return `Investments worth ${formatCurrency(NET_ASSETS_TARGET_USD)}`;
+        return `Investments worth ${formatPhpTarget(NET_ASSETS_TARGET_PHP)} PHP benchmark`;
       case "E":
-        return `Investments worth ${formatCurrency(EQUITY_RICH_TARGET_USD)}`;
+        return `Investments worth ${formatPhpTarget(EQUITY_RICH_TARGET_PHP)} PHP benchmark`;
       case "Y":
         return `Passive income covering ${formatCurrency(snapshot.monthlyExpenses)} / month`;
     }
@@ -439,16 +452,16 @@ function DashboardHome({
           <ProgressBar value={selectedStage.progress} className="level-progress-bar" />
           {(selectedStage.key === "N" || selectedStage.key === "E") && (
             <p className="level-investment-goal">
-              {formatCurrency(selectedStage.currentValue)} of{" "}
-              {formatCurrency(selectedStage.targetValue)} invested
+              {formatPhpCurrency(selectedStage.currentValue)} of{" "}
+              {formatPhpCurrency(selectedStage.targetValue)} PHP invested
               <span>
-                {formatCurrency(
+                {formatPhpCurrency(
                   Math.max(
                     0,
                     selectedStage.targetValue - selectedStage.currentValue,
                   ),
                 )}{" "}
-                to go
+                PHP to go
               </span>
             </p>
           )}
@@ -476,6 +489,14 @@ function DashboardHome({
                 <p>
                   Monthly needs: {formatCurrency(monthlyNeeds)} · cash available: {formatCurrency(cashBalance)} · invested: {formatCurrency(investmentBalance)}
                 </p>
+                <p>
+                  Formula: estimated {RUNWAY_TARGET_MONTHS}-month target ={" "}
+                  {RUNWAY_TARGET_MONTHS} × your budgeted monthly needs
+                  ({formatCurrency(monthlyNeeds)} per month). If no income
+                  baseline is set, reported monthly expenses are used as the
+                  needs estimate. This is an estimate, not guaranteed survival
+                  time.
+                </p>
               </>
             )}
             {selectedStage.key === "N" && (
@@ -489,16 +510,23 @@ function DashboardHome({
                     ? `${formatCurrency(monthlyNeeds - monthlyPassiveIncome)} more per month to cover your needs.`
                     : "Your current passive income covers your monthly needs."}
                 </p>
+                <p>
+                  Fixed PHP benchmark: {formatPhpTarget(NET_ASSETS_TARGET_PHP)}.
+                  This is an arbitrary preset threshold, not a figure derived
+                  from your income or expenses.
+                </p>
               </>
             )}
             {selectedStage.key === "E" && (
               <>
                 <div>
                   <span>Investment portfolio</span>
-                  <strong>{formatCurrency(evaluation.investedAssets)}</strong>
+                  <strong>{formatPhpCurrency(evaluation.investedAssets)}</strong>
                 </div>
                 <p>
-                  Progress toward an investment portfolio worth {formatCurrency(EQUITY_RICH_TARGET_USD)}.
+                  Fixed PHP benchmark: {formatPhpTarget(EQUITY_RICH_TARGET_PHP)}.
+                  This is an arbitrary preset threshold, not a figure derived
+                  from your income or expenses.
                 </p>
               </>
             )}
@@ -634,7 +662,11 @@ function DashboardHome({
               <ProgressBar value={active.progress} className="runway-kpi-progress" />
               <div className="kpi-detail-row runway-kpi-remaining">
                 <span>Amount remaining</span>
-                <strong>{formatPreciseCurrency(amountRemaining)}</strong>
+                <strong>
+                  {active.key === "N" || active.key === "E"
+                    ? formatPhpCurrency(amountRemaining)
+                    : formatPreciseCurrency(amountRemaining)}
+                </strong>
               </div>
               <div className="kpi-detail-row runway-kpi-months">
                 <span>Estimated time</span>
@@ -712,10 +744,12 @@ function SnapshotLog({
   snapshots,
   currency,
   fxRate,
+  phpFxRate,
 }: {
   snapshots: MonthlySnapshot[];
   currency: CurrencyCode;
   fxRate: number;
+  phpFxRate: number;
 }) {
   const formatCurrency = (amount: number, displayCurrency = currency) =>
     formatCurrencyAtRate(amount, displayCurrency, fxRate);
@@ -732,7 +766,7 @@ function SnapshotLog({
       ) : (
         <div className="snapshot-list">
           {snapshots.map((snapshot) => {
-            const evaluation = evaluateMilestones(snapshot);
+            const evaluation = evaluateMilestones(snapshot, undefined, phpFxRate);
             const date = new Date(`${snapshot.month}-02T12:00:00`);
             return (
               <article className="snapshot-card" key={snapshot.id}>
@@ -929,6 +963,7 @@ export default function Dashboard() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [toastMessage, setToastMessage] = useState("");
   const [pendingSyncTransactions, setPendingSyncTransactions] = useState<Transaction[]>([]);
   const [pendingSyncSaving, setPendingSyncSaving] = useState(false);
   const [exchangeRates, setExchangeRates] = useState<Record<string, number>>(
@@ -945,6 +980,7 @@ export default function Dashboard() {
   );
   const currency = preferredCurrencyAvailable ? preferredCurrency : "PHP";
   const fxRate = exchangeRates[currency] ?? DEFAULT_USD_TO_PHP;
+  const phpFxRate = exchangeRates.PHP ?? DEFAULT_USD_TO_PHP;
   const configState = getSupabaseConfigState();
 
   useEffect(() => {
@@ -1192,8 +1228,9 @@ export default function Dashboard() {
     () => evaluateMilestones(
       dashboardSnapshot,
       monthlyNeedsFor(profile, dashboardSnapshot),
+      phpFxRate,
     ),
-    [dashboardSnapshot, profile],
+    [dashboardSnapshot, profile, phpFxRate],
   );
 
   const handleSave = async (nextSnapshot: MonthlySnapshot) => {
@@ -1294,6 +1331,62 @@ export default function Dashboard() {
     setTransactionDrawerOpen(false);
     setView("Dashboard");
     setErrorMessage("");
+  };
+
+  const handleDeleteTransaction = async (transaction: Transaction) => {
+    const previousTransactions = transactions;
+    const previousSnapshot = snapshot;
+    const previousSettings = budgetSettings;
+    const nextTransactions = previousTransactions.filter(
+      (item) => item.id !== transaction.id,
+    );
+    if (nextTransactions.length === previousTransactions.length) {
+      throw new Error("This transaction is no longer in your activity.");
+    }
+
+    const nextSnapshot = reverseTransactionFromSnapshot(
+      previousSnapshot,
+      transaction,
+    );
+    const nextSettings: BudgetSettings = {
+      ...previousSettings,
+      liabilities: nextSnapshot.liabilities,
+    };
+
+    setErrorMessage("");
+    setSuccessMessage("");
+    setTransactions(nextTransactions);
+    setSnapshot(nextSnapshot);
+    setBudgetSettings(nextSettings);
+
+    try {
+      const saved = await deleteTransactionData(
+        transaction,
+        previousTransactions,
+        previousSnapshot,
+        previousSettings,
+        authUserId ?? undefined,
+      );
+      setSnapshot({
+        ...nextSnapshot,
+        accounts: saved.accounts,
+        liabilities: saved.settings.liabilities,
+        lifestyleCap: saved.settings.lifestyleCap,
+      });
+      setBudgetSettings(saved.settings);
+      setProfile(saved.settings.profile ?? profile);
+
+      const message = "Transaction deleted successfully.";
+      setToastMessage(message);
+      window.setTimeout(() => {
+        setToastMessage((current) => current === message ? "" : current);
+      }, 4000);
+    } catch (error) {
+      setTransactions(previousTransactions);
+      setSnapshot(previousSnapshot);
+      setBudgetSettings(previousSettings);
+      throw error;
+    }
   };
 
   const handleRetryPendingSync = async () => {
@@ -1457,6 +1550,7 @@ export default function Dashboard() {
 
       {errorMessage && <div className="app-error" role="alert"><span>{errorMessage}</span><button onClick={() => setErrorMessage("")} aria-label="Dismiss error"><Icon name="close" size={14} /></button></div>}
       {successMessage && <div className="app-success" role="status">{successMessage}</div>}
+      {toastMessage && <div className="transaction-toast" role="status" aria-live="polite">{toastMessage}</div>}
       {rateStatus === "stale" && (
         <div className="app-error" role="status">
           Exchange rates may be out of date
@@ -1496,6 +1590,7 @@ export default function Dashboard() {
             snapshots={snapshots}
             currency={currency}
             fxRate={fxRate}
+            phpFxRate={phpFxRate}
             profile={profile}
             activePeriod={selectedMonth}
             onQuickEntry={() => setQuickEntryOpen(true)}
@@ -1511,9 +1606,10 @@ export default function Dashboard() {
             month={selectedMonth}
             onMonthChange={setSelectedMonth}
             onAdd={() => setTransactionDrawerOpen(true)}
+            onDelete={handleDeleteTransaction}
           />
         )}
-        {view === "Log" && <SnapshotLog snapshots={snapshots} currency={currency} fxRate={fxRate} />}
+        {view === "Log" && <SnapshotLog snapshots={snapshots} currency={currency} fxRate={fxRate} phpFxRate={phpFxRate} />}
         {view === "Profile" && (
           <ProfileView
             profile={profile}
