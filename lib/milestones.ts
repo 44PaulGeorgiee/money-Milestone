@@ -18,10 +18,10 @@ import type {
 } from "../types/milestones";
 
 export const DEFAULT_USD_TO_PHP = 56;
-export const RUNWAY_TARGET_MONTHS = 6;
+export const RUNWAY_TARGET_MONTHS = 12;
 export const RUNWAY_STRETCH_MONTHS = 12;
-export const NET_ASSETS_TARGET_USD = 100_000;
-export const EQUITY_RICH_TARGET_USD = 1_000_000;
+export const NET_ASSETS_TARGET_USD = 1_000_000;
+export const EQUITY_RICH_TARGET_USD = 10_000_000;
 
 export const TRANSACTION_CATEGORIES: TransactionCategory[] = [
   "Food & Dining",
@@ -31,12 +31,15 @@ export const TRANSACTION_CATEGORIES: TransactionCategory[] = [
   "Debt Payoff",
   "Client Retainer",
   "Salary",
+  "Dividends",
+  "Business",
   "Digital Product/Passive",
   "Investment",
   "Account Transfer",
 ];
 
 export const PASSIVE_INCOME_CATEGORIES: TransactionCategory[] = [
+  "Dividends",
   "Digital Product/Passive",
   "Investment",
 ];
@@ -180,6 +183,7 @@ export function calculateMilestoneAmountRemaining(
   milestone: MilestoneProgress,
   snapshot: MonthlySnapshot,
   evaluation: MilestoneEvaluation,
+  monthlyNeeds?: number,
 ): number {
   switch (milestone.key) {
     case "M":
@@ -187,18 +191,20 @@ export function calculateMilestoneAmountRemaining(
     case "O":
       return Math.max(
         0,
-        snapshot.monthlyExpenses * RUNWAY_TARGET_MONTHS -
-          calculateRunwayCash(snapshot),
+        (monthlyNeeds ?? snapshot.monthlyExpenses) * RUNWAY_TARGET_MONTHS -
+          (monthlyNeeds === undefined
+            ? calculateRunwayCash(snapshot)
+            : calculateOptionalityResources(snapshot)),
       );
     case "N":
       return Math.max(
         0,
-        NET_ASSETS_TARGET_USD - evaluation.liquidNetFinancialAssets,
+        NET_ASSETS_TARGET_USD - evaluation.investedAssets,
       );
     case "E":
       return Math.max(
         0,
-        EQUITY_RICH_TARGET_USD - evaluation.equityRichNetWorth,
+        EQUITY_RICH_TARGET_USD - evaluation.investedAssets,
       );
     case "Y":
       return Math.max(
@@ -393,6 +399,7 @@ export function calculateCumulativeSavings(
 ): CumulativeSavingsProgress {
   const monthlyFlow = new Map<string, { income: number; expenses: number }>();
   const monthlyInvestmentTransfers = new Map<string, number>();
+  const monthlyInvestmentExpenses = new Map<string, number>();
   const investmentAccountIds = new Set(
     accounts
       .filter(
@@ -421,6 +428,12 @@ export function calculateCumulativeSavings(
     const amount = transactionAmountInUsd(transaction);
     if (transaction.type === "expense") {
       totals.expenses += amount;
+      if (transaction.category === "Investment") {
+        monthlyInvestmentExpenses.set(
+          month,
+          (monthlyInvestmentExpenses.get(month) ?? 0) + amount,
+        );
+      }
     } else {
       totals.income += amount;
     }
@@ -456,8 +469,15 @@ export function calculateCumulativeSavings(
       (flow?.income ?? 0) - (flow?.expenses ?? 0),
     );
     const investmentTransfer = monthlyInvestmentTransfers.get(month) ?? 0;
+    const investmentExpense = monthlyInvestmentExpenses.get(month) ?? 0;
     if (positiveMargin > 0) positiveMarginMonths += 1;
-    if (positiveMargin > 0 || investmentTransfer > 0) qualifyingMonths += 1;
+    if (
+      positiveMargin > 0 ||
+      investmentTransfer > 0 ||
+      investmentExpense > 0
+    ) {
+      qualifyingMonths += 1;
+    }
     amount += Math.max(positiveMargin, investmentTransfer);
   }
 
@@ -619,6 +639,26 @@ export function calculateRunwayMonths(snapshot: MonthlySnapshot): number {
     : 0;
 }
 
+export function calculateOptionalityResources(snapshot: MonthlySnapshot): number {
+  return snapshot.accounts
+    .filter(
+      (account) =>
+        account.kind === "cash" ||
+        account.kind === "investment" ||
+        account.kind === "retirement",
+    )
+    .reduce((total, account) => total + Math.max(0, account.balance), 0);
+}
+
+export function calculateOptionalityRunwayMonths(
+  snapshot: MonthlySnapshot,
+  monthlyNeeds: number,
+): number {
+  return monthlyNeeds > 0
+    ? calculateOptionalityResources(snapshot) / monthlyNeeds
+    : 0;
+}
+
 export function calculateLiquidNetFinancialAssets(
   snapshot: MonthlySnapshot,
 ): number {
@@ -639,6 +679,15 @@ export function calculateEquityRichNetWorth(
       .reduce((total, account) => total + account.balance, 0) -
     snapshot.liabilities
   );
+}
+
+export function calculateInvestedAssets(snapshot: MonthlySnapshot): number {
+  return snapshot.accounts
+    .filter(
+      (account) =>
+        account.kind === "investment" || account.kind === "retirement",
+    )
+    .reduce((total, account) => total + Math.max(0, account.balance), 0);
 }
 
 export function calculatePrefundedPassiveIncome(
@@ -671,19 +720,24 @@ export function hasLifestyleCreep(snapshot: MonthlySnapshot): boolean {
 
 export function evaluateMilestones(
   snapshot: MonthlySnapshot,
+  monthlyNeeds?: number,
 ): MilestoneEvaluation {
   const margin = calculateMargin(snapshot);
-  const runwayMonths = calculateRunwayMonths(snapshot);
+  const runwayMonths =
+    monthlyNeeds === undefined
+      ? calculateRunwayMonths(snapshot)
+      : calculateOptionalityRunwayMonths(snapshot, monthlyNeeds);
   const liquidNetFinancialAssets = calculateLiquidNetFinancialAssets(snapshot);
   const equityRichNetWorth = calculateEquityRichNetWorth(snapshot);
+  const investedAssets = calculateInvestedAssets(snapshot);
   const prefundedPassiveIncome = calculatePrefundedPassiveIncome(snapshot);
   const passiveIncomeCoverage = calculatePassiveIncomeCoverage(snapshot);
 
   const reached: Record<MilestoneKey, boolean> = {
     M: margin > 0,
     O: runwayMonths >= RUNWAY_TARGET_MONTHS,
-    N: liquidNetFinancialAssets >= NET_ASSETS_TARGET_USD,
-    E: equityRichNetWorth >= EQUITY_RICH_TARGET_USD,
+    N: investedAssets >= NET_ASSETS_TARGET_USD,
+    E: investedAssets >= EQUITY_RICH_TARGET_USD,
     Y: passiveIncomeCoverage >= 1,
   };
   const definitions: Array<
@@ -708,21 +762,21 @@ export function evaluateMilestones(
     {
       key: "N",
       name: "Net Assets",
-      title: "Grow liquid net assets",
-      currentValue: liquidNetFinancialAssets,
+      title: "Grow your investment portfolio",
+      currentValue: investedAssets,
       targetValue: NET_ASSETS_TARGET_USD,
       progress: clampProgress(
-        (liquidNetFinancialAssets / NET_ASSETS_TARGET_USD) * 100,
+        (investedAssets / NET_ASSETS_TARGET_USD) * 100,
       ),
     },
     {
       key: "E",
       name: "Equity Rich",
-      title: "Build wealth beyond your home",
-      currentValue: equityRichNetWorth,
+      title: "Grow your investments further",
+      currentValue: investedAssets,
       targetValue: EQUITY_RICH_TARGET_USD,
       progress: clampProgress(
-        (equityRichNetWorth / EQUITY_RICH_TARGET_USD) * 100,
+        (investedAssets / EQUITY_RICH_TARGET_USD) * 100,
       ),
     },
     {
@@ -756,6 +810,7 @@ export function evaluateMilestones(
     runwayMonths,
     liquidNetFinancialAssets,
     equityRichNetWorth,
+    investedAssets,
     prefundedPassiveIncome,
     passiveIncomeCoverage,
     activeStage,

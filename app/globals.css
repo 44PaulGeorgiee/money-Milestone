@@ -1549,6 +1549,415 @@ button {
   margin-bottom: 16px;
 }
 
+.level-overview {
+  margin-bottom: 18px;
+  padding: 16px;
+  border: 1px solid #e6e9e0;
+  border-radius: 17px;
+  background: #fffefa;
+  box-shadow: 0 5px 16px #1d282208;
+}
+
+.level-overview-heading,
+.level-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.level-overview-heading .dashboard-kpi-label,
+.level-monthly-summary .dashboard-kpi-label {
+  margin-bottom: 7px;
+}
+
+.level-overview-heading h2 {
+  margin: 0;
+  color: #23332a;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 500;
+}
+
+.level-active-badge {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border-radius: 99px;
+  color: #eff5da;
+  background: #234a38;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .7px;
+}
+
+.level-selector {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.level-selector-button {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid #e6e9e0;
+  border-radius: 12px;
+  color: #39483e;
+  background: #fafbf8;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
+}
+
+.level-selector-button:hover {
+  border-color: #9bab7d;
+  transform: translateY(-1px);
+}
+
+.level-selector-button:focus-visible {
+  outline: 2px solid #91a94d;
+  outline-offset: 2px;
+}
+
+.level-selector-button-active,
+.level-selector-button-selected {
+  border-color: #789355;
+  background: #eef3e5;
+}
+
+.level-selector-letter {
+  width: 31px;
+  height: 31px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #3e5944;
+  background: #e8edde;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.level-selector-button-active .level-selector-letter {
+  color: #eff5da;
+  background: #234a38;
+}
+
+.level-selector-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.level-selector-meta strong,
+.level-selector-meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level-selector-meta strong {
+  font-size: 9px;
+}
+
+.level-selector-meta small {
+  color: #788078;
+  font-size: 8px;
+}
+
+.level-selector-progress {
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #e4e9dc;
+}
+
+.level-selector-progress i {
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: #789355;
+  transition: width .25s ease;
+}
+
+.level-detail-card {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid #e6e9e0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.level-detail-heading {
+  align-items: flex-start;
+}
+
+.level-detail-heading .dashboard-kpi-label {
+  margin-bottom: 5px;
+}
+
+.level-detail-heading h3 {
+  margin: 0;
+  color: #23332a;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.level-detail-heading p:last-child {
+  margin: 4px 0 0;
+  color: #788078;
+  font-size: 10px;
+}
+
+.level-detail-value {
+  color: #334b3a;
+  font-size: 13px;
+  text-align: right;
+}
+
+.level-progress-label {
+  margin-top: 12px;
+}
+
+.level-progress-label strong {
+  color: #334b3a;
+  font-size: 10px;
+}
+
+.level-progress-bar {
+  height: 7px;
+  background: #e9eee1;
+}
+
+.level-progress-bar .progress-fill {
+  background: linear-gradient(90deg, #718b4e, #aabd65);
+}
+
+.level-investment-goal {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 6px 0 0;
+  color: #788078;
+  font-size: 9px;
+}
+
+.level-investment-goal span {
+  flex: 0 0 auto;
+  color: #334b3a;
+  font-weight: 700;
+}
+
+.level-specific-metric {
+  margin-top: 13px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: #f2f5eb;
+}
+
+.level-specific-metric > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.level-specific-metric > div span {
+  color: #788078;
+  font-size: 10px;
+}
+
+.level-specific-metric > div strong {
+  color: #28382f;
+  font-size: 12px;
+  text-align: right;
+}
+
+.level-specific-metric p {
+  margin: 6px 0 0;
+  color: #788078;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.level-monthly-summary {
+  margin-top: 14px;
+}
+
+.level-cashflow-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.level-cashflow-values > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid #edf0e9;
+  border-radius: 10px;
+  background: #fafbf8;
+}
+
+.level-cashflow-values span,
+.level-investment-holdings > span {
+  color: #788078;
+  font-size: 9px;
+}
+
+.level-cashflow-values strong {
+  overflow-wrap: anywhere;
+  color: #28382f;
+  font-size: clamp(10px, 3vw, 13px);
+}
+
+.level-savings-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.level-savings-chart-wrap {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.level-savings-chart {
+  width: 78px;
+  height: 78px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.level-savings-chart::before {
+  width: 52px;
+  height: 52px;
+  grid-area: 1 / 1;
+  border-radius: 50%;
+  background: #fffefa;
+  content: "";
+}
+
+.level-savings-chart > span {
+  z-index: 1;
+  grid-area: 1 / 1;
+  color: #28382f;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.level-savings-chart-empty {
+  background: #e9eee1;
+}
+
+.level-savings-legend {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.level-savings-legend > span {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  column-gap: 6px;
+  color: #788078;
+  font-size: 8px;
+}
+
+.level-savings-legend > span strong {
+  grid-column: 2;
+  margin-top: 2px;
+  color: #28382f;
+  font-size: 9px;
+}
+
+.level-savings-legend i {
+  width: 7px;
+  height: 7px;
+  margin-top: 1px;
+  border-radius: 50%;
+}
+
+.level-legend-invested {
+  background: #aabd65;
+}
+
+.level-legend-saved {
+  background: #527c68;
+}
+
+.level-savings-legend .level-investment-total {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid #edf0e9;
+}
+
+.level-investment-total strong {
+  color: #28382f;
+  font-size: 9px;
+}
+
+.level-investment-holdings {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #edf0e9;
+  border-radius: 10px;
+  background: #fafbf8;
+}
+
+.level-investment-holdings > span {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.level-investment-holdings > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  color: #788078;
+  font-size: 8px;
+}
+
+.level-investment-holdings > div + div {
+  border-top: 1px solid #edf0e9;
+}
+
+.level-investment-holdings > div span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.level-investment-holdings > div strong {
+  flex: 0 0 auto;
+  color: #28382f;
+  font-size: 9px;
+}
+
+.level-investment-holdings p {
+  margin: 0;
+  color: #788078;
+  font-size: 9px;
+}
+
 .dashboard-kpi-grid {
   display: grid;
   gap: 12px;
@@ -1727,6 +2136,100 @@ html.dark .dashboard-kpi-card {
   color: #e2e8f0;
   background: #0f172a;
   box-shadow: 0 5px 16px #0003;
+}
+
+html.dark .level-overview,
+html.dark .level-detail-card {
+  border-color: #334155;
+  background: #0f172a;
+  box-shadow: 0 5px 16px #0003;
+}
+
+html.dark .level-overview-heading h2,
+html.dark .level-detail-heading h3,
+html.dark .level-detail-value,
+html.dark .level-specific-metric > div strong,
+html.dark .level-cashflow-values strong,
+html.dark .level-savings-chart > span,
+html.dark .level-savings-legend > span strong,
+html.dark .level-investment-total strong,
+html.dark .level-investment-holdings > div strong {
+  color: #e2e8f0;
+}
+
+html.dark .level-selector-button {
+  border-color: #263449;
+  color: #cbd5e1;
+  background: #111d32;
+}
+
+html.dark .level-selector-button-active,
+html.dark .level-selector-button-selected {
+  border-color: #789355;
+  background: #1b2b24;
+}
+
+html.dark .level-selector-letter {
+  color: #d7edbd;
+  background: #24352c;
+}
+
+html.dark .level-selector-progress {
+  background: #263449;
+}
+
+html.dark .level-selector-button-active .level-selector-letter {
+  color: #eff5da;
+  background: #31523f;
+}
+
+html.dark .level-selector-meta small,
+html.dark .level-detail-heading p:last-child,
+html.dark .level-progress-label span,
+html.dark .level-specific-metric > div span,
+html.dark .level-specific-metric p,
+html.dark .level-cashflow-values span,
+html.dark .level-savings-legend > span,
+html.dark .level-investment-holdings > span,
+html.dark .level-investment-holdings > div,
+html.dark .level-investment-holdings p {
+  color: #94a3b8;
+}
+
+html.dark .level-progress-label strong {
+  color: #d7edbd;
+}
+
+html.dark .level-investment-goal,
+html.dark .level-investment-goal span {
+  color: #94a3b8;
+}
+
+html.dark .level-investment-goal span {
+  color: #d7edbd;
+}
+
+html.dark .level-progress-bar {
+  background: #1e293b;
+}
+
+html.dark .level-specific-metric {
+  background: #17251f;
+}
+
+html.dark .level-cashflow-values > div,
+html.dark .level-investment-holdings {
+  border-color: #263449;
+  background: #111d32;
+}
+
+html.dark .level-savings-chart::before {
+  background: #0f172a;
+}
+
+html.dark .level-savings-legend .level-investment-total,
+html.dark .level-investment-holdings > div + div {
+  border-color: #263449;
 }
 
 html.dark .dashboard-kpi-card h2,
@@ -2931,6 +3434,74 @@ html.dark .account-glyph-vehicle {
   margin-top: 2px;
 }
 
+.income-entry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.income-entry-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.income-entry-header > span {
+  padding-top: 5px;
+}
+
+.income-entry-header .transaction-currency-label {
+  width: 106px;
+  flex: 0 0 auto;
+}
+
+.income-entry-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid #e6e9e0;
+  border-radius: 12px;
+  background: #fbfcf8;
+}
+
+.income-entry-row .income-stream-field {
+  grid-column: 1 / -1;
+}
+
+.income-remove-entry {
+  grid-column: 1 / -1;
+  justify-self: end;
+  padding: 3px 0;
+  border: 0;
+  color: #788078;
+  background: transparent;
+  font-size: 9px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.income-add-entry {
+  align-self: flex-start;
+  padding: 8px 11px;
+  border: 1px dashed #9bab7d;
+  border-radius: 9px;
+  color: #3c5847;
+  background: transparent;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.income-add-entry:hover,
+.income-remove-entry:hover {
+  color: #234a38;
+}
+
 .income-stream-field select {
   width: 100%;
   height: 39px;
@@ -2955,6 +3526,25 @@ html.dark .income-stream-field select {
   border-color: #334155;
   color: #e2e8f0;
   background: #0b1220;
+}
+
+html.dark .income-entry-row {
+  border-color: #334155;
+  background: #111d32;
+}
+
+html.dark .income-remove-entry {
+  color: #94a3b8;
+}
+
+html.dark .income-add-entry {
+  border-color: #789355;
+  color: #d7edbd;
+}
+
+html.dark .income-add-entry:hover,
+html.dark .income-remove-entry:hover {
+  color: #eff5da;
 }
 
 html.dark .liability-card {
@@ -3677,5 +4267,45 @@ html.dark .profile-save-button {
   .milestone-detail-values,
   .profile-budget-targets {
     gap: 5px;
+  }
+}
+
+@media (max-width: 500px) {
+  .level-overview {
+    padding: 13px;
+  }
+
+  .level-selector {
+    gap: 5px;
+  }
+
+  .level-selector-button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 7px 3px;
+    text-align: center;
+  }
+
+  .level-selector-meta {
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .level-selector-meta strong {
+    max-width: 100%;
+    font-size: 8px;
+  }
+
+  .level-selector-meta small {
+    font-size: 7px;
+  }
+
+  .level-detail-card {
+    padding: 11px;
+  }
+
+  .level-savings-detail {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

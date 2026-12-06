@@ -21,6 +21,8 @@ export type TransactionCategory =
   | "Debt Payoff"
   | "Client Retainer"
   | "Salary"
+  | "Dividends"
+  | "Business"
   | "Digital Product/Passive"
   | "Investment"
   | "Account Transfer";
@@ -167,6 +169,7 @@ export interface MilestoneEvaluation {
   runwayMonths: number;
   liquidNetFinancialAssets: number;
   equityRichNetWorth: number;
+  investedAssets: number;
   prefundedPassiveIncome: number;
   passiveIncomeCoverage: number;
   activeStage: MilestoneKey;

@@ -12,6 +12,20 @@ import type {
   TransactionType,
 } from "../types/milestones";
 
+type IncomeCategory = "Salary" | "Dividends" | "Business";
+type IncomeEntry = {
+  id: string;
+  category: IncomeCategory;
+  amount: string;
+  incomeStreamId: string;
+};
+
+const INCOME_CATEGORIES: IncomeCategory[] = [
+  "Salary",
+  "Dividends",
+  "Business",
+];
+
 function todayAsInputValue(): string {
   const today = new Date();
   const month = String(today.getMonth() + 1).padStart(2, "0");
@@ -20,15 +34,7 @@ function todayAsInputValue(): string {
 }
 
 function categoriesFor(type: TransactionType): TransactionCategory[] {
-  if (type === "income") {
-    return TRANSACTION_CATEGORIES.filter(
-      (category) =>
-        category === "Client Retainer" ||
-        category === "Salary" ||
-        category === "Digital Product/Passive" ||
-        category === "Investment",
-    );
-  }
+  if (type === "income") return INCOME_CATEGORIES;
   if (type === "transfer") return ["Account Transfer"];
   return TRANSACTION_CATEGORIES.filter(
     (category) =>
@@ -53,7 +59,7 @@ export default function QuickTransactionDrawer({
   preferredCurrency: CurrencyCode;
   usdToPhpRate: number;
   onClose: () => void;
-  onSave: (transaction: Transaction) => Promise<void>;
+  onSave: (transactions: Transaction[]) => Promise<void>;
 }) {
   const [type, setType] = useState<TransactionType>("expense");
   const [transactionId] = useState(createId);
@@ -67,19 +73,21 @@ export default function QuickTransactionDrawer({
   const [destinationAccountId, setDestinationAccountId] = useState(
     accounts.find((account) => account.id !== accounts[0]?.id)?.id ?? "",
   );
-  const [incomeStreamId, setIncomeStreamId] = useState("");
+  const [incomeEntries, setIncomeEntries] = useState<IncomeEntry[]>([
+    { id: createId(), category: "Salary", amount: "", incomeStreamId: "" },
+  ]);
   const [liabilityPrincipal, setLiabilityPrincipal] = useState("");
   const [date, setDate] = useState(todayAsInputValue);
   const [note, setNote] = useState("");
   const [isRecurring, setIsRecurring] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [pendingTransaction, setPendingTransaction] = useState<Transaction | null>(null);
+  const [pendingTransactions, setPendingTransactions] =
+    useState<Transaction[] | null>(null);
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType);
     setCategory(categoriesFor(nextType)[0]);
-    setIncomeStreamId("");
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -93,39 +101,67 @@ export default function QuickTransactionDrawer({
       return;
     }
 
-    const transaction = pendingTransaction ?? {
-      id: transactionId,
-      date,
-      createdAt,
-      appliedFxRate: usdToPhpRate,
-      type,
-      amount: Number(amount),
-      currency,
-      category,
-      accountId,
-      destinationAccountId:
-        type === "transfer" ? destinationAccountId : undefined,
-      incomeStreamId:
-        type === "income" &&
-        (category === "Digital Product/Passive" || category === "Investment") &&
-        incomeStreamId
-          ? incomeStreamId
-          : undefined,
-      liabilityPrincipal:
-        type === "expense" &&
-        category === "Debt Payoff" &&
-        liabilityPrincipal !== ""
-          ? Number(liabilityPrincipal)
-          : undefined,
-      note: note.trim(),
-      isRecurring,
-    };
+    const transactions = pendingTransactions ?? (
+      type === "income"
+        ? incomeEntries.map((entry) => ({
+            id: entry.id,
+            date,
+            createdAt,
+            appliedFxRate: usdToPhpRate,
+            type: "income" as const,
+            amount: Number(entry.amount),
+            currency,
+            category: entry.category,
+            accountId,
+            incomeStreamId:
+              entry.category === "Dividends" && entry.incomeStreamId
+                ? entry.incomeStreamId
+                : undefined,
+            note: note.trim(),
+            isRecurring,
+          }))
+        : [{
+            id: transactionId,
+            date,
+            createdAt,
+            appliedFxRate: usdToPhpRate,
+            type,
+            amount: Number(amount),
+            currency,
+            category,
+            accountId,
+            destinationAccountId:
+              type === "transfer" ? destinationAccountId : undefined,
+            liabilityPrincipal:
+              type === "expense" &&
+              category === "Debt Payoff" &&
+              liabilityPrincipal !== ""
+                ? Number(liabilityPrincipal)
+                : undefined,
+            note: note.trim(),
+            isRecurring,
+          }]
+    );
+
+    if (
+      transactions.some(
+        (transaction) =>
+          !Number.isFinite(transaction.amount) || transaction.amount <= 0,
+      )
+    ) {
+      setError(
+        type === "income"
+          ? "Enter an amount greater than zero for each income entry."
+          : "Enter an amount greater than zero.",
+      );
+      return;
+    }
 
     setSaving(true);
     setError("");
-    setPendingTransaction(transaction);
+    setPendingTransactions(transactions);
     try {
-      await onSave(transaction);
+      await onSave(transactions);
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -168,7 +204,7 @@ export default function QuickTransactionDrawer({
         <form onSubmit={handleSubmit}>
           <fieldset
             className="transaction-fields"
-            disabled={Boolean(pendingTransaction)}
+            disabled={Boolean(pendingTransactions)}
           >
           <div className="transaction-type-switch" role="group" aria-label="Transaction type">
             {(["expense", "income", "transfer"] as TransactionType[]).map(
@@ -185,73 +221,191 @@ export default function QuickTransactionDrawer({
             )}
           </div>
 
-          <div className="transaction-amount-row">
-            <label className="transaction-amount-label" htmlFor="transaction-amount">
-              Amount
-              <span className="transaction-amount-input">
-                <span>{currency === "PHP" ? "₱" : "$"}</span>
-                <input
-                  autoFocus
-                  id="transaction-amount"
-                  inputMode="decimal"
-                  min="0.01"
-                  placeholder="0"
-                  required
-                  step="0.01"
-                  type="number"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                />
-              </span>
-            </label>
-            <label className="transaction-currency-label" htmlFor="transaction-currency">
-              Currency
-              <select
-                id="transaction-currency"
-                value={currency}
-                onChange={(event) =>
-                  setCurrency(event.target.value as Transaction["currency"])
+          {type === "income" ? (
+            <div className="income-entry-list">
+              <div className="income-entry-header">
+                <span className="transaction-field-label">Income sources</span>
+                <label className="transaction-currency-label" htmlFor="transaction-currency">
+                  Currency
+                  <select
+                    id="transaction-currency"
+                    value={currency}
+                    onChange={(event) =>
+                      setCurrency(event.target.value as Transaction["currency"])
+                    }
+                  >
+                    <option value="PHP">PHP ₱</option>
+                    <option value="USD">USD $</option>
+                  </select>
+                </label>
+              </div>
+              {incomeEntries.map((entry, index) => (
+                <div className="income-entry-row" key={entry.id}>
+                  <label className="transaction-field-label">
+                    Income source
+                    <select
+                      value={entry.category}
+                      onChange={(event) => {
+                        const nextCategory = INCOME_CATEGORIES.find(
+                          (option) => option === event.target.value,
+                        );
+                        if (!nextCategory) return;
+                        setIncomeEntries((current) =>
+                          current.map((item) =>
+                            item.id === entry.id
+                              ? {
+                                  ...item,
+                                  category: nextCategory,
+                                  incomeStreamId: "",
+                                }
+                              : item,
+                          ),
+                        );
+                      }}
+                    >
+                      {INCOME_CATEGORIES.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="transaction-amount-label" htmlFor={`income-amount-${entry.id}`}>
+                    Amount
+                    <span className="transaction-amount-input">
+                      <span>{currency === "PHP" ? "₱" : "$"}</span>
+                      <input
+                        autoFocus={index === 0}
+                        id={`income-amount-${entry.id}`}
+                        inputMode="decimal"
+                        min="0.01"
+                        placeholder="0"
+                        required
+                        step="0.01"
+                        type="number"
+                        value={entry.amount}
+                        onChange={(event) =>
+                          setIncomeEntries((current) =>
+                            current.map((item) =>
+                              item.id === entry.id
+                                ? { ...item, amount: event.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </span>
+                  </label>
+                  {entry.category === "Dividends" &&
+                    incomeStreams.length > 0 && (
+                      <label className="transaction-field-label income-stream-field">
+                        Link income stream <span>Optional</span>
+                        <select
+                          value={entry.incomeStreamId}
+                          onChange={(event) =>
+                            setIncomeEntries((current) =>
+                              current.map((item) =>
+                                item.id === entry.id
+                                  ? { ...item, incomeStreamId: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                        >
+                          <option value="">Separate dividend income</option>
+                          {incomeStreams.map((stream) => (
+                            <option key={stream.id} value={stream.id}>
+                              {stream.name} · {stream.funding.replace("_", " ")}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  {incomeEntries.length > 1 && (
+                    <button
+                      className="income-remove-entry"
+                      type="button"
+                      aria-label={`Remove income entry ${index + 1}`}
+                      onClick={() =>
+                        setIncomeEntries((current) =>
+                          current.filter((item) => item.id !== entry.id),
+                        )
+                      }
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                className="income-add-entry"
+                type="button"
+                onClick={() =>
+                  setIncomeEntries((current) => [
+                    ...current,
+                    {
+                      id: createId(),
+                      category: "Salary",
+                      amount: "",
+                      incomeStreamId: "",
+                    },
+                  ])
                 }
               >
-                <option value="PHP">PHP ₱</option>
-                <option value="USD">USD $</option>
-              </select>
-            </label>
-          </div>
-
-          <div className="transaction-field-label">Category</div>
-          <div className="category-pills">
-            {categoriesFor(type).map((option) => (
-              <button
-                className={category === option ? "selected" : ""}
-                key={option}
-                onClick={() => setCategory(option)}
-                type="button"
-              >
-                {option}
+                + Add another income
               </button>
-            ))}
-          </div>
+            </div>
+          ) : (
+            <>
+              <div className="transaction-amount-row">
+                <label className="transaction-amount-label" htmlFor="transaction-amount">
+                  Amount
+                  <span className="transaction-amount-input">
+                    <span>{currency === "PHP" ? "₱" : "$"}</span>
+                    <input
+                      autoFocus
+                      id="transaction-amount"
+                      inputMode="decimal"
+                      min="0.01"
+                      placeholder="0"
+                      required
+                      step="0.01"
+                      type="number"
+                      value={amount}
+                      onChange={(event) => setAmount(event.target.value)}
+                    />
+                  </span>
+                </label>
+                <label className="transaction-currency-label" htmlFor="transaction-currency">
+                  Currency
+                  <select
+                    id="transaction-currency"
+                    value={currency}
+                    onChange={(event) =>
+                      setCurrency(event.target.value as Transaction["currency"])
+                    }
+                  >
+                    <option value="PHP">PHP ₱</option>
+                    <option value="USD">USD $</option>
+                  </select>
+                </label>
+              </div>
 
-          {type === "income" &&
-            (category === "Digital Product/Passive" ||
-              category === "Investment") &&
-            incomeStreams.length > 0 && (
-              <label className="transaction-field-label income-stream-field">
-                Link income stream
-                <select
-                  value={incomeStreamId}
-                  onChange={(event) => setIncomeStreamId(event.target.value)}
-                >
-                  <option value="">Separate passive income</option>
-                  {incomeStreams.map((stream) => (
-                    <option key={stream.id} value={stream.id}>
-                      {stream.name} · {stream.funding.replace("_", " ")}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+              <div className="transaction-field-label">Category</div>
+              <div className="category-pills">
+                {categoriesFor(type).map((option) => (
+                  <button
+                    className={category === option ? "selected" : ""}
+                    key={option}
+                    onClick={() => setCategory(option)}
+                    type="button"
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
 
           <div className="transaction-form-grid">
             <label className="transaction-field-label">
@@ -340,7 +494,7 @@ export default function QuickTransactionDrawer({
 
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="modal-submit" disabled={saving} type="submit">
-            {saving ? "Saving…" : pendingTransaction ? "Retry save" : `Save ${type}`}
+            {saving ? "Saving…" : pendingTransactions ? "Retry save" : `Save ${type}`}
             <span aria-hidden="true">→</span>
           </button>
           <p className="modal-footnote">
