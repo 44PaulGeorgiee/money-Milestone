@@ -47,18 +47,27 @@ export const PASSIVE_INCOME_CATEGORIES: TransactionCategory[] = [
 export function amountInUsd(
   amount: number,
   currency: CurrencyCode,
-  usdToPhpRate = DEFAULT_USD_TO_PHP,
+  usdToCurrencyRate?: number,
 ): number {
-  return currency === "PHP" ? amount / usdToPhpRate : amount;
+  if (currency === "USD") return amount;
+  const rate = usdToCurrencyRate ?? (currency === "PHP" ? DEFAULT_USD_TO_PHP : 0);
+  if (!Number.isFinite(rate) || rate <= 0) {
+    throw new Error(`A valid ${currency} exchange rate is required.`);
+  }
+  return amount / rate;
 }
 
 export function amountInDisplayCurrency(
   amountInUsdValue: number,
   currency: CurrencyCode,
-  usdToPhpRate = DEFAULT_USD_TO_PHP,
+  usdToCurrencyRate?: number,
 ): number {
-  const amount =
-    currency === "PHP" ? amountInUsdValue * usdToPhpRate : amountInUsdValue;
+  if (currency === "USD") return Math.round(amountInUsdValue * 100) / 100;
+  const rate = usdToCurrencyRate ?? (currency === "PHP" ? DEFAULT_USD_TO_PHP : 0);
+  if (!Number.isFinite(rate) || rate <= 0) {
+    throw new Error(`A valid ${currency} exchange rate is required.`);
+  }
+  const amount = amountInUsdValue * rate;
   return Math.round(amount * 100) / 100;
 }
 
@@ -66,7 +75,7 @@ function transactionAmountInUsd(transaction: Transaction): number {
   return amountInUsd(
     transaction.amount,
     transaction.currency,
-    transaction.appliedFxRate ?? DEFAULT_USD_TO_PHP,
+    transaction.appliedFxRate,
   );
 }
 
@@ -328,7 +337,7 @@ export function applyTransactionToSnapshot(
           amountInUsd(
             principal,
             transaction.currency,
-            transaction.appliedFxRate ?? DEFAULT_USD_TO_PHP,
+            transaction.appliedFxRate,
           ),
       ),
     };
@@ -821,9 +830,9 @@ export function evaluateMilestones(
 export function formatCurrency(
   amountInUsd: number,
   currency: CurrencyCode = "USD",
-  usdToPhpRate = DEFAULT_USD_TO_PHP,
+  usdToCurrencyRate?: number,
 ): string {
-  const amount = currency === "PHP" ? amountInUsd * usdToPhpRate : amountInUsd;
+  const amount = amountInDisplayCurrency(amountInUsd, currency, usdToCurrencyRate);
   return new Intl.NumberFormat(currency === "PHP" ? "en-PH" : "en-US", {
     style: "currency",
     currency,
@@ -834,9 +843,9 @@ export function formatCurrency(
 export function formatCurrencyPrecise(
   amountInUsd: number,
   currency: CurrencyCode = "USD",
-  usdToPhpRate = DEFAULT_USD_TO_PHP,
+  usdToCurrencyRate?: number,
 ): string {
-  const amount = currency === "PHP" ? amountInUsd * usdToPhpRate : amountInUsd;
+  const amount = amountInDisplayCurrency(amountInUsd, currency, usdToCurrencyRate);
   return new Intl.NumberFormat(currency === "PHP" ? "en-PH" : "en-US", {
     style: "currency",
     currency,
@@ -848,9 +857,9 @@ export function formatCurrencyPrecise(
 export function formatCompactCurrency(
   amountInUsd: number,
   currency: CurrencyCode = "USD",
-  usdToPhpRate = DEFAULT_USD_TO_PHP,
+  usdToCurrencyRate?: number,
 ): string {
-  const amount = currency === "PHP" ? amountInUsd * usdToPhpRate : amountInUsd;
+  const amount = amountInDisplayCurrency(amountInUsd, currency, usdToCurrencyRate);
   return new Intl.NumberFormat(currency === "PHP" ? "en-PH" : "en-US", {
     style: "currency",
     currency,

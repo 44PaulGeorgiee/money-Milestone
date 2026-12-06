@@ -4309,3 +4309,221 @@ html.dark .profile-save-button {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@media (max-width: 699px) {
+  .nav-item {
+    min-height: 44px;
+    justify-content: center;
+    font-size: 9px;
+  }
+
+  .topbar-actions {
+    gap: 8px;
+  }
+}
+
+@media (min-width: 700px) {
+  .app-shell {
+    width: min(100%, 1200px);
+    padding: 0 32px 28px;
+    overflow: visible;
+    background: #f9faf5bf;
+    box-shadow: 0 0 60px #293a2010;
+  }
+
+  .app-shell.auth-shell {
+    width: min(100%, 560px);
+    padding-right: 28px;
+    padding-left: 28px;
+  }
+
+  .app-topbar {
+    height: 82px;
+  }
+
+  .page-content {
+    width: 100%;
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 26px 0 36px;
+  }
+
+  .bottom-nav {
+    margin-right: -32px;
+    margin-left: -32px;
+    padding-right: 32px;
+    padding-left: 32px;
+  }
+
+  .nav-item {
+    min-height: 44px;
+    gap: 5px;
+    font-size: 10px;
+  }
+
+  .dashboard-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-kpi-grid > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .profile-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .profile-form > .profile-save-button,
+  .profile-form > .profile-storage-note {
+    grid-column: 1 / -1;
+  }
+
+  .modal-backdrop {
+    align-items: center;
+  }
+
+  .quick-modal {
+    width: min(100%, 620px);
+    max-height: min(90dvh, 820px);
+    border-radius: 20px;
+  }
+
+  .transaction-drawer {
+    width: min(100%, 720px);
+  }
+
+  .floating-add {
+    right: max(calc((100vw - 1200px) / 2 + 32px), 32px);
+    bottom: 32px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .app-shell {
+    width: min(100%, 1480px);
+    padding-right: 48px;
+    padding-left: 48px;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .app-shell.auth-shell {
+    width: min(100%, 560px);
+    padding-right: 28px;
+    padding-left: 28px;
+    background: #f9faf5bf;
+    box-shadow: 0 0 60px #293a2010;
+  }
+
+  .app-topbar {
+    height: 90px;
+  }
+
+  .page-content {
+    width: min(calc(100% - 280px), 1080px);
+    margin: 0 0 0 clamp(220px, 19vw, 260px);
+    padding-top: 30px;
+  }
+
+  .bottom-nav {
+    position: fixed;
+    top: 112px;
+    bottom: auto;
+    left: max(calc((100vw - 1480px) / 2 + 30px), 20px);
+    width: 194px;
+    max-height: calc(100dvh - 136px);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid #e7eae2;
+    border-radius: 17px;
+    background: #f8f9f4ed;
+    box-shadow: 0 8px 26px #1d28220a;
+    backdrop-filter: blur(14px);
+  }
+
+  .nav-item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 11px;
+    min-height: 46px;
+    padding: 0 12px;
+    border-radius: 11px;
+    font-size: 12px;
+    text-align: left;
+  }
+
+  .nav-item.nav-active {
+    background: #e9efdf;
+  }
+
+  .nav-active-dot {
+    display: none;
+  }
+
+  .bottom-caption {
+    display: none;
+  }
+
+  .dashboard-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dashboard-kpi-grid > :first-child {
+    grid-column: auto;
+  }
+
+  .level-overview {
+    padding: 22px;
+  }
+
+  .level-selector {
+    gap: 10px;
+  }
+
+  .level-selector-button {
+    padding: 11px;
+  }
+
+  .level-selector-meta strong {
+    font-size: 10px;
+  }
+
+  .level-selector-meta small {
+    font-size: 9px;
+  }
+
+  .floating-add {
+    right: max(calc((100vw - 1480px) / 2 + 48px), 32px);
+    bottom: 32px;
+  }
+}
+
+html.dark .app-shell {
+  background: #020617;
+}
+
+@media (min-width: 1200px) {
+  html.dark .app-shell {
+    background: transparent;
+  }
+
+  html.dark .app-shell.auth-shell {
+    background: #020617;
+  }
+
+  html.dark .bottom-nav {
+    border-color: #1e293b;
+    background: #020617ed;
+    box-shadow: 0 8px 26px #0003;
+  }
+
+  html.dark .nav-item.nav-active {
+    background: #17251f;
+  }
+}

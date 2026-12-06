@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { TRANSACTION_CATEGORIES } from "../lib/milestones";
+import { currencyDisplayName, currencySymbol } from "../lib/exchange-rates";
 import { createId } from "../lib/ids";
 import type {
   AccountItem,
@@ -50,14 +51,16 @@ export default function QuickTransactionDrawer({
   accounts,
   incomeStreams,
   preferredCurrency,
-  usdToPhpRate,
+  currencies,
+  exchangeRates,
   onClose,
   onSave,
 }: {
   accounts: AccountItem[];
   incomeStreams: IncomeStream[];
   preferredCurrency: CurrencyCode;
-  usdToPhpRate: number;
+  currencies: CurrencyCode[];
+  exchangeRates: Record<string, number>;
   onClose: () => void;
   onSave: (transactions: Transaction[]) => Promise<void>;
 }) {
@@ -100,6 +103,11 @@ export default function QuickTransactionDrawer({
       setError("Choose two different accounts for a transfer.");
       return;
     }
+    const appliedFxRate = exchangeRates[currency];
+    if (!appliedFxRate || !Number.isFinite(appliedFxRate)) {
+      setError(`No current exchange rate is available for ${currency}.`);
+      return;
+    }
 
     const transactions = pendingTransactions ?? (
       type === "income"
@@ -107,7 +115,7 @@ export default function QuickTransactionDrawer({
             id: entry.id,
             date,
             createdAt,
-            appliedFxRate: usdToPhpRate,
+            appliedFxRate,
             type: "income" as const,
             amount: Number(entry.amount),
             currency,
@@ -124,7 +132,7 @@ export default function QuickTransactionDrawer({
             id: transactionId,
             date,
             createdAt,
-            appliedFxRate: usdToPhpRate,
+            appliedFxRate,
             type,
             amount: Number(amount),
             currency,
@@ -230,12 +238,17 @@ export default function QuickTransactionDrawer({
                   <select
                     id="transaction-currency"
                     value={currency}
-                    onChange={(event) =>
-                      setCurrency(event.target.value as Transaction["currency"])
-                    }
+                    onChange={(event) => {
+                      if (currencies.includes(event.target.value)) {
+                        setCurrency(event.target.value);
+                      }
+                    }}
                   >
-                    <option value="PHP">PHP ₱</option>
-                    <option value="USD">USD $</option>
+                    {currencies.map((code) => (
+                      <option key={code} value={code}>
+                        {code} · {currencyDisplayName(code)}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -273,7 +286,7 @@ export default function QuickTransactionDrawer({
                   <label className="transaction-amount-label" htmlFor={`income-amount-${entry.id}`}>
                     Amount
                     <span className="transaction-amount-input">
-                      <span>{currency === "PHP" ? "₱" : "$"}</span>
+                      <span>{currencySymbol(currency)}</span>
                       <input
                         autoFocus={index === 0}
                         id={`income-amount-${entry.id}`}
@@ -361,7 +374,7 @@ export default function QuickTransactionDrawer({
                 <label className="transaction-amount-label" htmlFor="transaction-amount">
                   Amount
                   <span className="transaction-amount-input">
-                    <span>{currency === "PHP" ? "₱" : "$"}</span>
+                    <span>{currencySymbol(currency)}</span>
                     <input
                       autoFocus
                       id="transaction-amount"
@@ -381,12 +394,17 @@ export default function QuickTransactionDrawer({
                   <select
                     id="transaction-currency"
                     value={currency}
-                    onChange={(event) =>
-                      setCurrency(event.target.value as Transaction["currency"])
-                    }
+                    onChange={(event) => {
+                      if (currencies.includes(event.target.value)) {
+                        setCurrency(event.target.value);
+                      }
+                    }}
                   >
-                    <option value="PHP">PHP ₱</option>
-                    <option value="USD">USD $</option>
+                    {currencies.map((code) => (
+                      <option key={code} value={code}>
+                        {code} · {currencyDisplayName(code)}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>

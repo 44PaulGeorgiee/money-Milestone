@@ -1,17 +1,21 @@
 "use client";
 
 import {
-  DEFAULT_USD_TO_PHP,
   amountInUsd,
   amountInDisplayCurrency,
   calculateBudgetTargets,
   formatCurrency,
 } from "../lib/milestones";
+import {
+  currencyDisplayName,
+} from "../lib/exchange-rates";
 import type { CurrencyCode, ProfileSettings } from "../types/milestones";
 
 interface ProfileViewProps {
   profile: ProfileSettings;
   currency: CurrencyCode;
+  currencies: CurrencyCode[];
+  fxRate: number;
   isSupabaseConfigured: boolean;
   saving: boolean;
   onChange: (profile: ProfileSettings) => void;
@@ -21,36 +25,28 @@ interface ProfileViewProps {
 export default function ProfileView({
   profile,
   currency,
+  currencies,
+  fxRate,
   isSupabaseConfigured,
   saving,
   onChange,
   onSave,
 }: ProfileViewProps) {
   const targets = calculateBudgetTargets(profile);
-  const usdToPhpRate = profile.usdToPhpRate ?? DEFAULT_USD_TO_PHP;
   const isFxRateValid =
-    Number.isFinite(usdToPhpRate) && usdToPhpRate > 0 && usdToPhpRate <= 1_000_000;
+    Number.isFinite(fxRate) && fxRate > 0 && fxRate <= 1_000_000;
+  const preferredCurrency = profile.preferredCurrency ?? "PHP";
+  const isPreferredCurrencyAvailable = currencies.includes(preferredCurrency);
   const updatePercent = (
     field: "needsPct" | "wantsPct" | "savingsPct",
     value: string,
   ) => onChange({ ...profile, [field]: Number(value) || 0 });
-  const updateAmount = (
-    field: "monthlyActiveIncome" | "lifestyleCap" | "monthlyExpensesOverride",
-    value: string,
-  ) => {
-    if (field === "lifestyleCap" && value === "") {
-      onChange({ ...profile, lifestyleCap: null });
-      return;
-    }
-    const amount =
-      value === ""
-        ? undefined
-        : amountInUsd(Number(value), currency, usdToPhpRate);
-    if (field === "monthlyActiveIncome") {
-      onChange({ ...profile, monthlyActiveIncome: amount ?? 0 });
-    } else {
-      onChange({ ...profile, [field]: amount });
-    }
+  const updateMonthlyIncome = (value: string) => {
+    onChange({
+      ...profile,
+      monthlyActiveIncome:
+        value === "" ? 0 : amountInUsd(Number(value), currency, fxRate),
+    });
   };
   const currencyLabel = currency;
 
@@ -74,42 +70,38 @@ export default function ProfileView({
           <label className="profile-field">
             <span>Preferred display currency</span>
             <select
-              value={profile.preferredCurrency ?? "PHP"}
+              value={preferredCurrency}
               onChange={(event) => {
                 const value = event.currentTarget.value;
-                if (value === "USD" || value === "PHP") {
+                if (currencies.includes(value)) {
                   onChange({ ...profile, preferredCurrency: value });
                 }
               }}
             >
-              <option value="PHP">PHP ₱ · Suggested</option>
-              <option value="USD">USD $</option>
+              {!isPreferredCurrencyAvailable && (
+                <option value={preferredCurrency} disabled>
+                  {preferredCurrency} · Rate unavailable
+                </option>
+              )}
+              {currencies.map((code) => (
+                <option key={code} value={code}>
+                  {code} · {currencyDisplayName(code)}
+                  {code === "PHP" ? " · Suggested" : ""}
+                </option>
+              ))}
             </select>
-            <small>Suggested: PHP for local budgeting. This choice formats amounts throughout the app.</small>
+            <small>
+              PHP is the default. Exchange rates refresh daily at 11:00 PM Manila time.
+            </small>
           </label>
           <label className="profile-field">
-            <span>PHP per USD <i>FX rate</i></span>
-            <input
-              type="number"
-              min="0.0001"
-              max="1000000"
-              step="any"
-              value={usdToPhpRate}
-              onChange={(event) => onChange({
-                ...profile,
-                usdToPhpRate: Number(event.target.value),
-              })}
-            />
-            <small>Applied to new transactions; historical transactions retain their recorded rate.</small>
-          </label>
-          <label className="profile-field">
-            <span>Monthly active income <i>{currencyLabel}</i></span>
+            <span>Monthly income <i>{currencyLabel}</i></span>
             <input
               type="number"
               min="0"
               step="any"
-              value={amountInDisplayCurrency(profile.monthlyActiveIncome, currency, usdToPhpRate)}
-              onChange={(event) => updateAmount("monthlyActiveIncome", event.target.value)}
+              value={amountInDisplayCurrency(profile.monthlyActiveIncome, currency, fxRate)}
+              onChange={(event) => updateMonthlyIncome(event.target.value)}
             />
             <small>Used for budget targets and your FI savings contribution.</small>
           </label>
@@ -145,9 +137,9 @@ export default function ProfileView({
               : "Adjust the percentages so they total exactly 100%."}
           </p>
           <div className="profile-budget-targets">
-            <span><small>Needs target</small><strong>{formatCurrency(targets.needs, currency, usdToPhpRate)}</strong></span>
-            <span><small>Wants target</small><strong>{formatCurrency(targets.wants, currency, usdToPhpRate)}</strong></span>
-            <span><small>Savings target</small><strong>{formatCurrency(targets.savings, currency, usdToPhpRate)}</strong></span>
+            <span><small>Needs target</small><strong>{formatCurrency(targets.needs, currency, fxRate)}</strong></span>
+            <span><small>Wants target</small><strong>{formatCurrency(targets.wants, currency, fxRate)}</strong></span>
+            <span><small>Savings target</small><strong>{formatCurrency(targets.savings, currency, fxRate)}</strong></span>
           </div>
         </section>
 
@@ -170,53 +162,9 @@ export default function ProfileView({
             />
             <small>Used to estimate your passive-income corpus and compound-growth timeline.</small>
           </label>
-          <label className="profile-field">
-            <span>Monthly expense baseline <i>{currencyLabel}</i></span>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              placeholder="Use actual spending (or needs + wants)"
-              value={profile.monthlyExpensesOverride === undefined
-                ? ""
-                : amountInDisplayCurrency(profile.monthlyExpensesOverride, currency, usdToPhpRate)}
-              onChange={(event) => updateAmount("monthlyExpensesOverride", event.target.value)}
-            />
-            <small>Optional override for the FI target; otherwise logged monthly expenses are used.</small>
-          </label>
-          <label className="profile-field">
-            <span>Lifestyle cap <i>{currencyLabel}</i></span>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              placeholder="Disable lifestyle cap"
-              value={profile.lifestyleCap === undefined
-                ? ""
-                : profile.lifestyleCap === null
-                  ? ""
-                  : amountInDisplayCurrency(profile.lifestyleCap, currency, usdToPhpRate)}
-              onChange={(event) => updateAmount("lifestyleCap", event.target.value)}
-            />
-            <small>Triggers a lifestyle alert when monthly spending exceeds this amount.</small>
-          </label>
-          <label className="manual-baseline-toggle profile-baseline-toggle">
-            <input
-              checked={profile.useIncomeBaseline}
-              onChange={(event) => onChange({
-                ...profile,
-                useIncomeBaseline: event.target.checked,
-              })}
-              type="checkbox"
-            />
-            <span>
-              <strong>Use profile income as the active-income baseline</strong>
-              <small>When off, Margin uses actual income transactions.</small>
-            </span>
-          </label>
         </section>
 
-        <button className="profile-save-button" type="submit" disabled={!targets.isValid || !isFxRateValid || saving}>
+        <button className="profile-save-button" type="submit" disabled={!targets.isValid || !isFxRateValid || !isPreferredCurrencyAvailable || saving}>
           {saving ? "Saving profile…" : "Save profile"} <span aria-hidden="true">→</span>
         </button>
         <p className="profile-storage-note">

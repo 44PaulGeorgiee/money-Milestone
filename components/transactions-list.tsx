@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { amountInUsd, formatCurrency } from "../lib/milestones";
+import { currencySymbol } from "../lib/exchange-rates";
 import type {
   AccountItem,
   CurrencyCode,
@@ -169,7 +170,7 @@ export default function TransactionsList({
       </div>
       {grouped.size === 0 ? (
         <div className="empty-state transaction-empty">
-          <span className="empty-icon">₱</span>
+          <span className="empty-icon">{currencySymbol(currency)}</span>
           <h2>No transactions found.</h2>
           <p>Try a different month or filter, or add your first transaction.</p>
           <button className="wide-primary-button" onClick={onAdd}>Add transaction</button>
@@ -219,7 +220,7 @@ export default function TransactionsList({
           ))}
         </div>
       )}
-      <div className="ledger-footnote">All totals are converted using the app’s current PHP/USD display rate.</div>
+      <div className="ledger-footnote">All totals use the selected display currency and current exchange rates.</div>
     </>
   );
 }

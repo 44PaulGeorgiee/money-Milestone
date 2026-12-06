@@ -10,7 +10,7 @@ export type IncomeFunding = "money_funded" | "effort_funded";
 
 export type MilestoneKey = "M" | "O" | "N" | "E" | "Y";
 export type MilestoneStatus = "unlocked" | "active" | "locked";
-export type CurrencyCode = "USD" | "PHP";
+export type CurrencyCode = string;
 export type TransactionType = "income" | "expense" | "transfer";
 export type ThemeMode = "light" | "dark" | "system";
 export type TransactionCategory =

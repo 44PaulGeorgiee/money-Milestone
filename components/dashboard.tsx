@@ -27,6 +27,14 @@ import {
   withCanonicalCurrentState,
 } from "../lib/milestones";
 import {
+  cacheExchangeRates,
+  currencySymbol,
+  FALLBACK_EXCHANGE_RATES,
+  isExchangeRateSnapshot,
+  readCachedExchangeRates,
+  supportedCurrencies,
+} from "../lib/exchange-rates";
+import {
   newUserProfile,
   newUserSnapshot,
   starterProfile,
@@ -139,6 +147,7 @@ function DashboardHome({
   snapshots,
   profile,
   currency,
+  fxRate,
   activePeriod,
   onQuickEntry,
 }: {
@@ -147,18 +156,12 @@ function DashboardHome({
   snapshots: MonthlySnapshot[];
   profile: ProfileSettings;
   currency: CurrencyCode;
+  fxRate: number;
   activePeriod: string;
   onQuickEntry: () => void;
 }) {
   const [selectedStageKey, setSelectedStageKey] =
     useState<MilestoneKey | null>(null);
-  const configuredFxRate = profile.usdToPhpRate ?? DEFAULT_USD_TO_PHP;
-  const fxRate =
-    Number.isFinite(configuredFxRate) &&
-    configuredFxRate > 0 &&
-    configuredFxRate <= 1_000_000
-      ? configuredFxRate
-      : DEFAULT_USD_TO_PHP;
   const formatCurrency = (amount: number) =>
     formatCurrencyAtRate(amount, currency, fxRate);
   const formatPreciseCurrency = (amount: number) =>
@@ -878,7 +881,7 @@ function QuickEntryModal({
                 {draft.accounts.map((account) => (
                   <div className="balance-field" key={account.id}>
                     <span><strong>{account.name}</strong><small>{account.isPrimaryResidence ? "Primary residence" : account.isLiquid ? "Liquid asset" : account.kind}</small></span>
-                    <span className="balance-input-wrap"><i>{currency === "PHP" ? "₱" : "$"}</i><input aria-label={`${account.name} balance`} type="number" step="any" value={amountInDisplayCurrency(account.balance, currency, fxRate)} onChange={(event) => setAccountBalance(account.id, event.target.value)} /></span>
+                    <span className="balance-input-wrap"><i>{currencySymbol(currency)}</i><input aria-label={`${account.name} balance`} type="number" step="any" value={amountInDisplayCurrency(account.balance, currency, fxRate)} onChange={(event) => setAccountBalance(account.id, event.target.value)} /></span>
                     {account.kind === "cash" && (
                       <label className="runway-account-toggle">
                         <input
@@ -928,15 +931,98 @@ export default function Dashboard() {
   const [successMessage, setSuccessMessage] = useState("");
   const [pendingSyncTransactions, setPendingSyncTransactions] = useState<Transaction[]>([]);
   const [pendingSyncSaving, setPendingSyncSaving] = useState(false);
-  const currency = profile.preferredCurrency ?? "PHP";
-  const configuredFxRate = profile.usdToPhpRate ?? DEFAULT_USD_TO_PHP;
-  const fxRate =
-    Number.isFinite(configuredFxRate) &&
-    configuredFxRate > 0 &&
-    configuredFxRate <= 1_000_000
-      ? configuredFxRate
-      : DEFAULT_USD_TO_PHP;
+  const [exchangeRates, setExchangeRates] = useState<Record<string, number>>(
+    FALLBACK_EXCHANGE_RATES,
+  );
+  const [rateStatus, setRateStatus] = useState<
+    "loading" | "fresh" | "stale" | "unavailable"
+  >("loading");
+  const [rateUpdatedAt, setRateUpdatedAt] = useState<string | null>(null);
+  const preferredCurrency = profile.preferredCurrency ?? "PHP";
+  const preferredCurrencyAvailable = Object.hasOwn(
+    exchangeRates,
+    preferredCurrency,
+  );
+  const currency = preferredCurrencyAvailable ? preferredCurrency : "PHP";
+  const fxRate = exchangeRates[currency] ?? DEFAULT_USD_TO_PHP;
   const configState = getSupabaseConfigState();
+
+  useEffect(() => {
+    let active = true;
+    let refreshTimer: number | undefined;
+    let lastSnapshot = readCachedExchangeRates();
+
+    const applySnapshot = (snapshot: unknown, fromCache = false) => {
+      if (!isExchangeRateSnapshot(snapshot)) {
+        throw new Error("The currency-rate response was invalid.");
+      }
+      if (!active) return;
+      lastSnapshot = snapshot;
+      setExchangeRates(snapshot.rates);
+      setRateUpdatedAt(snapshot.updatedAt);
+      const age = Date.now() - Date.parse(snapshot.updatedAt);
+      setRateStatus(
+        snapshot.stale || age > 36 * 60 * 60 * 1000
+          ? "stale"
+          : "fresh",
+      );
+      if (!fromCache) cacheExchangeRates(snapshot);
+    };
+
+    if (lastSnapshot) applySnapshot(lastSnapshot, true);
+
+    const loadLatestRates = async () => {
+      try {
+        const response = await fetch("/api/exchange-rates", {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          throw new Error("The latest exchange rates could not be loaded.");
+        }
+        applySnapshot(await response.json());
+      } catch {
+        if (!active) return;
+        if (lastSnapshot) {
+          setRateStatus("stale");
+        } else {
+          setRateStatus("unavailable");
+        }
+      }
+    };
+
+    const scheduleRefresh = () => {
+      if (!active) return;
+      const manilaNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+      const nextRefresh = new Date(
+        Date.UTC(
+          manilaNow.getUTCFullYear(),
+          manilaNow.getUTCMonth(),
+          manilaNow.getUTCDate(),
+          23,
+          10,
+        ),
+      );
+      if (nextRefresh <= manilaNow) {
+        nextRefresh.setUTCDate(nextRefresh.getUTCDate() + 1);
+      }
+      refreshTimer = window.setTimeout(() => {
+        void loadLatestRates();
+        scheduleRefresh();
+      }, nextRefresh.getTime() - manilaNow.getTime());
+    };
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void loadLatestRates();
+    };
+    void loadLatestRates();
+    scheduleRefresh();
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      active = false;
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -1371,6 +1457,24 @@ export default function Dashboard() {
 
       {errorMessage && <div className="app-error" role="alert"><span>{errorMessage}</span><button onClick={() => setErrorMessage("")} aria-label="Dismiss error"><Icon name="close" size={14} /></button></div>}
       {successMessage && <div className="app-success" role="status">{successMessage}</div>}
+      {rateStatus === "stale" && (
+        <div className="app-error" role="status">
+          Exchange rates may be out of date
+          {rateUpdatedAt
+            ? ` (last updated ${new Date(rateUpdatedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })} Manila time).`
+            : ". Refreshing daily at 11:00 PM Manila time."}
+        </div>
+      )}
+      {rateStatus === "unavailable" && (
+        <div className="app-error" role="alert">
+          Exchange rates are unavailable. PHP conversion is using the saved or default rate; set up the daily rate service for current values.
+        </div>
+      )}
+      {!preferredCurrencyAvailable && rateStatus !== "loading" && (
+        <div className="app-error" role="status">
+          The rate for {preferredCurrency} is unavailable. Showing PHP until that currency rate is available.
+        </div>
+      )}
       {pendingSyncTransactions.length > 0 && (
         <div className="pending-sync-banner" role="status">
           <span>Pending Sync ({pendingSyncTransactions.length})</span>
@@ -1391,6 +1495,7 @@ export default function Dashboard() {
             transactions={transactions}
             snapshots={snapshots}
             currency={currency}
+            fxRate={fxRate}
             profile={profile}
             activePeriod={selectedMonth}
             onQuickEntry={() => setQuickEntryOpen(true)}
@@ -1413,6 +1518,8 @@ export default function Dashboard() {
           <ProfileView
             profile={profile}
             currency={currency}
+            currencies={supportedCurrencies(exchangeRates)}
+            fxRate={fxRate}
             isSupabaseConfigured={isSupabaseConfigured}
             saving={profileSaving}
             onChange={handleProfileChange}
@@ -1452,7 +1559,8 @@ export default function Dashboard() {
           accounts={snapshot.accounts}
           incomeStreams={snapshot.incomeStreams}
           preferredCurrency={currency}
-          usdToPhpRate={fxRate}
+          currencies={supportedCurrencies(exchangeRates)}
+          exchangeRates={exchangeRates}
           onClose={() => setTransactionDrawerOpen(false)}
           onSave={handleSaveTransactions}
         />

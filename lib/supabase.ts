@@ -112,8 +112,8 @@ function isProfileSettings(value: unknown): value is ProfileSettings {
         value.usdToPhpRate > 0 &&
         value.usdToPhpRate <= 1_000_000)) &&
     (value.preferredCurrency === undefined ||
-      value.preferredCurrency === "USD" ||
-      value.preferredCurrency === "PHP") &&
+      (typeof value.preferredCurrency === "string" &&
+        /^[A-Z]{3}$/.test(value.preferredCurrency))) &&
     typeof value.useIncomeBaseline === "boolean" &&
     (value.lifestyleCap === undefined ||
       value.lifestyleCap === null ||
@@ -210,7 +210,8 @@ function isTransaction(value: unknown): value is Transaction {
     typeof value.amount === "number" &&
     Number.isFinite(value.amount) &&
     value.amount > 0 &&
-    (value.currency === "PHP" || value.currency === "USD") &&
+    typeof value.currency === "string" &&
+    /^[A-Z]{3}$/.test(value.currency) &&
     isTransactionCategory(value.category) &&
     typeof value.accountId === "string" &&
     (value.destinationAccountId === undefined ||
@@ -456,13 +457,22 @@ export async function saveTransactionData(
   userId?: string,
 ): Promise<{ accounts: AccountItem[]; settings: BudgetSettings }> {
   const storageMode = getStorageMode();
+  const legacyFxRate =
+    transaction.currency === "USD"
+      ? 1
+      : transaction.currency === "PHP"
+        ? currentSettings.profile?.usdToPhpRate ?? DEFAULT_USD_TO_PHP
+        : undefined;
+  const appliedFxRate = transaction.appliedFxRate ?? legacyFxRate;
+  if (appliedFxRate === undefined) {
+    throw new Error(
+      `An exchange rate is required for ${transaction.currency} transactions.`,
+    );
+  }
   const savedTransaction: PersistedTransaction = {
     ...transaction,
     createdAt: transaction.createdAt ?? new Date().toISOString(),
-    appliedFxRate:
-      transaction.appliedFxRate ??
-      currentSettings.profile?.usdToPhpRate ??
-      DEFAULT_USD_TO_PHP,
+    appliedFxRate,
   };
   if (!isTransaction(savedTransaction)) {
     throw new Error("Transaction details are invalid.");
